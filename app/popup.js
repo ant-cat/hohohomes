@@ -1,5 +1,5 @@
 import { VIBES, FRESH_MS, lastLit, isShowstopper } from "../lib/vibes";
-import { isDisplay, isPendingDisplay, displayPhase, dateRange, shortDay } from "../lib/displays";
+import { isDisplay, isPendingDisplay, displayPhase, dateRange, shortDay, nightsOf, nextNight } from "../lib/displays";
 
 const LIT_KEY = (id) => `hh:lit:${id}`;
 const WOW_KEY = (id) => `hh:wow:${id}`;
@@ -102,8 +102,18 @@ export function popupNode(pin, { onLit, onWow, onSeeDisplay, onRemove }) {
     // Its season: "Nov 27 – Jan 3 · 6-10 PM", with a note when it hasn't started or has ended.
     const range = dateRange(pin.d);
     const when = [range, pin.d.h].filter(Boolean).join(" · ");
-    if (phase === "soon" && pin.d.f) el.appendChild(div("pop-phase", `Not lit yet · starts ${shortDay(pin.d.f)}`));
-    if (phase === "over") el.appendChild(div("pop-phase", "Done for this season"));
+    const nights = nightsOf(pin.d);
+    if (nights) {
+      // A one-night or select-nights event: say plainly whether tonight's the night.
+      const one = nights.length === 1;
+      const next = nextNight(pin.d);
+      if (phase === "tonight") el.appendChild(div("pop-phase tonight", one ? "✨ Tonight only" : "✨ On tonight"));
+      else if (phase === "soon" && next) el.appendChild(div("pop-phase", one ? `One night only · ${shortDay(next)}` : `Next night · ${shortDay(next)}`));
+      else if (phase === "over") el.appendChild(div("pop-phase", one ? "That was the night. See you next year" : "All done for this season"));
+    } else {
+      if (phase === "soon" && pin.d.f) el.appendChild(div("pop-phase", `Not lit yet · starts ${shortDay(pin.d.f)}`));
+      if (phase === "over") el.appendChild(div("pop-phase", "Done for this season"));
+    }
     if (when) el.appendChild(div("pop-when", `🗓️ ${when}`));
   } else {
     el.appendChild(div(`pop-title${show ? " show" : ""}`, show ? "🤩 Showstopper" : "✨ Lights!"));

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { VIBES, WOW, isShowstopper, glowFor } from "../lib/vibes";
-import { isDisplay, checkName, checkWhen, displayPhase, NAME_MAX, HOURS_MAX } from "../lib/displays";
+import { isDisplay, checkName, checkWhen, displayPhase, isPastEvent, NAME_MAX, HOURS_MAX } from "../lib/displays";
 import ScoutBadges from "./ScoutBadges";
 import { scoutAdded, scoutUndone, scoutMoved, scoutLit, scoutWow, scoutTagged } from "./scout";
 import { inUSA, cellOf, cellsInBounds, USA_CENTER, LOWER_48, snapNear, parseNear, parseZoom, groupAreas } from "../lib/region";
@@ -195,7 +195,11 @@ function makeStar(p) {
   const name = document.createElement("span");
   name.className = "star-name";
   name.textContent = p.d.n;
-  el.append(star, name);
+  // Shown only on an event's night (the "tonight" class), at every zoom.
+  const tonight = document.createElement("b");
+  tonight.className = "star-tonight";
+  tonight.textContent = "Tonight";
+  el.append(tonight, star, name);
   return el;
 }
 
@@ -373,7 +377,8 @@ export default function LightsMap() {
               .sort((x, y) => x[0] - y[0])
               .slice(0, max)
               .map((x) => x[1]);
-      const stars = pinsRef.current.filter((p) => isDisplay(p) && f.keepStar(p) && inView(p));
+      // A one-night event leaves the map once its last night is over.
+      const stars = pinsRef.current.filter((p) => isDisplay(p) && !isPastEvent(p.d) && f.keepStar(p) && inView(p));
       for (const p of nearest(stars, MAX_STARS)) want.set(p.id, p);
       if (zoom >= ORB_ZOOM) {
         const houses = pinsRef.current.filter((p) => !isDisplay(p) && f.keepHouse(p) && inView(p));
@@ -417,6 +422,7 @@ export default function LightsMap() {
       if (!o.star) o.el.style.setProperty("--b", glowFor(p).toFixed(2));
       o.el.classList.toggle("stale", o.star && !phase && !isFresh(p, now));
       o.el.classList.toggle("soon", phase === "soon" || phase === "over");
+      o.el.classList.toggle("tonight", phase === "tonight");
       o.el.classList.toggle("show", isShowstopper(p));
     }
   }, []);

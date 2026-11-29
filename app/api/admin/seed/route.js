@@ -1,6 +1,6 @@
 import { isAdmin, adminKeyFrom } from "../../../../lib/admin";
 import { seedDisplays, inUSA } from "../../../../lib/pins";
-import { checkName } from "../../../../lib/displays";
+import { checkName, checkNights } from "../../../../lib/displays";
 import { SEEDS } from "../../../../lib/seeds";
 import { json } from "../../../../lib/http";
 
@@ -14,7 +14,9 @@ export async function POST(req) {
   const list = Object.hasOwn(SEEDS, set) ? SEEDS[set] : null;
   if (!list) return json({ error: `Unknown set. Try one of: ${Object.keys(SEEDS).join(", ")}` }, 400);
   for (const item of list) {
-    if (checkName(item.name).name !== item.name || !inUSA(item.lat, item.lng)) {
+    const x = item.when && item.when.x;
+    const badNights = x !== undefined && checkNights(x)?.join() !== x.join();
+    if (checkName(item.name).name !== item.name || !inUSA(item.lat, item.lng) || badNights) {
       return json({ error: `Seed entry "${item.name}" doesn't check out.` }, 500);
     }
   }

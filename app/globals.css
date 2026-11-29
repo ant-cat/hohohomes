@@ -298,6 +298,24 @@ button { cursor: pointer; }
 .orb.star.soon i { animation: none; opacity: .5; filter: saturate(.45) brightness(1.1); }
 .orb.star.soon::before { animation: none; opacity: .18; }
 .orb.star.soon .star-name { opacity: .7; }
+/* A one-night (or select-nights) event on its night: a bigger, brighter star, a ring of light that
+   keeps rippling out, and a little red "Tonight" tag above it, even zoomed out. */
+.star-tonight { display: none; position: absolute; bottom: calc(100% + 2px); left: 50%; transform: translateX(-50%);
+  padding: 1px 7px; border-radius: 999px; font-size: 9.5px; font-weight: 800; letter-spacing: .6px; text-transform: uppercase;
+  white-space: nowrap; color: #fff; background: linear-gradient(180deg, #ff5a5f, #d92b3a);
+  border: 1px solid rgba(255, 215, 120, .8); box-shadow: 0 0 10px rgba(255, 90, 95, .7);
+  animation: tonightbob 1.6s ease-in-out infinite; }
+.orb.star.tonight .star-tonight { display: block; }
+.orb.star.tonight { z-index: 4; }
+.orb.star.tonight i { width: 36px; height: 36px; }
+.orb.star.tonight::after { content: ""; position: absolute; top: -3px; left: 50%; width: 40px; height: 40px; margin-left: -20px;
+  border-radius: 50%; border: 2px solid rgba(255, 215, 110, .85); pointer-events: none;
+  animation: tonightring 1.8s ease-out infinite; }
+.orb.star.tonight .star-name { display: block; border-color: rgba(255, 90, 95, .6); }
+@keyframes tonightring { from { transform: scale(.6); opacity: .9; } to { transform: scale(1.9); opacity: 0; } }
+@keyframes tonightbob { 0%, 100% { transform: translateX(-50%) translateY(0); } 50% { transform: translateX(-50%) translateY(-2px); } }
+.pop-phase.tonight { color: #fff; background: linear-gradient(180deg, #ff5a5f, #d92b3a); border-color: rgba(255, 215, 120, .7);
+  animation: litpulse 1.6s ease-in-out infinite; }
 @keyframes starglint {
   0%, 100% { transform: scale(1) rotate(0deg); filter: brightness(1); }
   48% { transform: scale(.9) rotate(-6deg); filter: brightness(.85); }
@@ -387,6 +405,8 @@ button { cursor: pointer; }
 @media (prefers-reduced-motion: reduce) {
   .snow { display: none; }
   .orb i, .orb.show::before, .orb.star::before, .orb.born i { animation: none; }
+  .star-tonight, .pop-phase.tonight { animation: none; }
+  .orb.star.tonight::after { animation: none; opacity: .6; transform: scale(1.2); }
   .orb.fading i { animation: none; opacity: 0; transition: opacity .3s; }
   .kind-display[aria-checked="true"] .kind-star, .name-row, .when-row { animation: none; }
   .disp-toggle .glint { display: none; }
