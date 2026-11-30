@@ -1752,8 +1752,8 @@ export default function LightsMap() {
     [pushVibes]
   );
 
-  // "Home or public display?" A home stays anonymous. A display gets a name, which shows on the
-  // map once a second person confirms it.
+  // "Home or public display?" A home stays anonymous. A display gets a name and a star (right away
+  // while NEEDS_CONFIRM is off in lib/displays.js, else once a second person confirms it).
 
 
   const sendDisplay = useCallback(
@@ -1774,13 +1774,14 @@ export default function LightsMap() {
           s.lngLat = { lng: data.pin.lng, lat: data.pin.lat };
         }
         s.merged = data.merged;
+        const fresh = !s.sentName;
         s.sentName = name;
         s.sentWhen = whenKey;
         if (data.display === "pending") rememberMyDisplay(s.pinId, name);
         else forgetMyDisplay(s.pinId);
         applyCells(data.cells, { blocks: data.blocks });
         if (data.pin) rememberMine(data.pin);
-        if (data.display === "confirmed") {
+        if (data.display === "confirmed" || (data.display === "added" && fresh)) {
           haptic([20, 40, 20]);
           if (!mutedRef.current) chime(true);
           lightUp(libRef.current, mapRef.current, s.lngLat);
@@ -2405,7 +2406,7 @@ export default function LightsMap() {
   if (drop) {
     // The house is already on the map while it saves, so the message doesn't wait for the server.
     if (drop.kind === "hood") dropMsg = drop.dstatus === "saving" ? "🏘️ Saving…" : "🏘️ Name the neighborhood";
-    else if (drop.dstatus === "pending" || drop.dstatus === "same") dropMsg = "⭐ Display added";
+    else if (drop.dstatus === "pending" || drop.dstatus === "same" || drop.dstatus === "added") dropMsg = "⭐ Display added";
     else if (drop.dstatus === "confirmed") dropMsg = "⭐ Display confirmed!";
     else if (drop.dstatus === "seen" || drop.dstatus === "already") dropMsg = "⭐ Added your vote";
     else if (drop.merged) dropMsg = "Added your vote 🎄";
