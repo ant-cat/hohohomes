@@ -2157,10 +2157,6 @@ export default function LightsMap() {
       )}
 
       <div className="stack" inert={welcome || undefined}>
-        <div className="credits">
-          <SantaHat />
-        </div>
-
         {hint && !welcome && !banner && !drop && mode === "idle" && (
           <div className="hint glass" role="status">
             <span>{touch ? "Pinch to explore, or" : "Zoom in to explore, or"}</span>
@@ -2169,6 +2165,11 @@ export default function LightsMap() {
             </button>
           </div>
         )}
+
+        {/* The hat sits right above the dock, so the first-load hint can't push it up the map */}
+        <div className="credits">
+          <SantaHat />
+        </div>
 
         {banner && (
           <div className="banner glass" role="status">

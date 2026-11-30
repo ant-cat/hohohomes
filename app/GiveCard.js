@@ -144,9 +144,6 @@ function GiveSheet({ onClose }) {
         </button>
         <p className="give-note">Each link opens the charity's own site.</p>
         <footer className="hat-foot">
-          <a className="byline" href="https://ant.cat/writing/2026-11-21-hohohomes" target="_blank" rel="noopener">
-            Created by <b>Ant.Cat</b>
-          </a>
           <span className="hat-links">
             <a href="/about">How it works</a> · <a href="/lights">Lights by city</a>
           </span>
@@ -163,6 +160,9 @@ function GiveSheet({ onClose }) {
               OpenStreetMap
             </a>
           </span>
+          <a className="hat-by" href="https://ant.cat/writing/2026-11-21-hohohomes" target="_blank" rel="noopener">
+            Created by Ant.Cat
+          </a>
         </footer>
       </div>
     </div>

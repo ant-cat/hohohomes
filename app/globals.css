@@ -550,10 +550,10 @@ button { cursor: pointer; }
   color: var(--muted); border-radius: 0 0 22px 22px; }
 .hat-foot a { color: var(--muted); text-decoration: none; }
 .hat-foot a:hover { color: var(--text); }
-.hat-foot .byline { font-size: 13px; color: var(--text); }
-.hat-foot .byline b { font-weight: 700; color: var(--gold); }
-.hat-links { font-size: 12px; }
-.hat-links a { color: var(--text); }
+.hat-links { font-size: 13px; color: var(--muted); margin-bottom: 2px; }
+.hat-foot .hat-links a { color: var(--gold); text-decoration: underline; text-decoration-color: rgba(255, 201, 77, .45);
+  text-underline-offset: 3px; }
+.hat-foot .hat-links a:hover { text-decoration-color: var(--gold); }
 @media (prefers-reduced-motion: reduce) {
   .credits-btn.fresh, .credits-btn.fresh .hat, .give-dot, .give-card-gift, .give-list li { animation: none; }
 }
