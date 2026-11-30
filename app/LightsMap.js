@@ -10,6 +10,7 @@ import { snapToBuilding, metersBetween, placeName } from "./geo";
 import { primeAudio, chime, haptic, lightUp } from "./fx";
 import { popupNode, isFresh, rememberConfirmed, rememberVoted, rememberMyDisplay, forgetMyDisplay } from "./popup";
 import Welcome, { shouldWelcome, rememberWelcomed } from "./Welcome";
+import SantaHat, { markGiveReady } from "./GiveCard";
 import { track } from "../lib/analytics";
 import { rememberMine, dropMine, myCells, reconcileMine, withMine } from "./mine";
 import { locate, locateTrouble } from "./locate";
@@ -29,6 +30,7 @@ const CELL_STALE_MS = 2 * 60 * 1000;
 // Zoomed out, houses gather into glowing Hot Zones; from ORB_ZOOM in, each house is a twinkling light.
 const CLUSTER_MAX_ZOOM = 13;
 const ORB_ZOOM = 14;
+const GIVE_ZOOM = 12; // zoomed in on a town or neighborhood
 const MAX_ORBS = 300;
 // Confirmed public displays are gold stars, shown from the moment their area loads.
 const MAX_STARS = 150;
@@ -313,7 +315,6 @@ export default function LightsMap() {
   const [drop, setDrop] = useState(null); // { status, merged, snapped, rough, vibes }
   const [trayOpen, setTrayOpen] = useState(false);
   const [muted, setMuted] = useState(false);
-  const [creditsOpen, setCreditsOpen] = useState(false);
   const [welcome, setWelcome] = useState(false); // first visit on this device
   const [hint, setHint] = useState(false); // "near me or pinch to explore", until they move the map
   const [touch, setTouch] = useState(true);
@@ -1041,6 +1042,8 @@ export default function LightsMap() {
       map.on("dragstart", unhint);
       map.on("zoomstart", unhint);
       map.on("click", () => setHint(false));
+      // Zoomed in on an area: the Santa hat starts to glow with ways to help.
+      map.on("zoomend", () => map.getZoom() >= GIVE_ZOOM && markGiveReady());
       mapRef.current = map;
       youRef.current = createYouAreHere(maplibregl, map);
       map.on("error", (e) => console.error("map error", e && e.error));
@@ -1464,6 +1467,7 @@ export default function LightsMap() {
           rememberMine(data.pin);
           scoutAdded(s.pinId);
           track("add_house", { merged: data.merged ? "yes" : "no", from: fromBlock ? "block" : "map" });
+          markGiveReady();
           if (sessionRef.current === s) setDrop((d) => d && { ...d, status: "saved", merged: data.merged });
           pushVibes(s);
           return true;
@@ -1780,6 +1784,7 @@ export default function LightsMap() {
         applyCells(data.cells, { blocks: data.blocks });
         if (s.cell) rememberMyBlock(s.cell, data.block);
         track("light_block", { merged: data.merged ? "yes" : "no", hundred: data.block.r !== undefined ? "yes" : "no" });
+        markGiveReady();
         if (blockSessionRef.current === s) {
           setBlockDrop({ status: "saved", title: blockTitle(data.block), merged: data.merged, counted: data.counted });
         }
@@ -2027,12 +2032,6 @@ export default function LightsMap() {
     }
   }, []);
 
-  useEffect(() => {
-    if (!creditsOpen) return;
-    const t = setTimeout(() => setCreditsOpen(false), 8000);
-    return () => clearTimeout(t);
-  }, [creditsOpen]);
-
   let dropMsg = "";
   if (drop) {
     // The house is already on the map while it saves, so the message doesn't wait for the server.
@@ -2158,47 +2157,6 @@ export default function LightsMap() {
       )}
 
       <div className="stack" inert={welcome || undefined}>
-        <div className="credits">
-          {creditsOpen && (
-            <div id="credits-panel" className="credits-text glass">
-              <a className="byline" href="https://ant.cat/writing/2026-11-21-hohohomes" target="_blank" rel="noopener">
-                Created by <b>Ant.Cat</b>
-              </a>
-              <span className="credits-links">
-                <a href="/about">How it works</a> · <a href="/lights">Lights by city</a>
-              </span>
-              <span className="credits-map">
-                Map:{" "}
-                <a href="https://openfreemap.org" target="_blank" rel="noopener noreferrer">
-                  OpenFreeMap
-                </a>{" "}
-                <a href="https://www.openmaptiles.org/" target="_blank" rel="noopener noreferrer">
-                  © OpenMapTiles
-                </a>{" "}
-                Data from{" "}
-                <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">
-                  OpenStreetMap
-                </a>
-              </span>
-            </div>
-          )}
-          <button
-            type="button"
-            className="credits-btn"
-            onClick={() => setCreditsOpen((o) => !o)}
-            aria-expanded={creditsOpen}
-            aria-controls="credits-panel"
-            aria-label="About HoHoHomes"
-            title="About"
-          >
-            <svg width="26" height="26" viewBox="3.5 4.5 26 23" aria-hidden="true">
-              <path d="M6 22C7 12 12 6 17 6c5 0 8.5 3 9.5 8L24 15c-1-3-3-4.5-5-4 2 3 3 7 3.5 11z" fill="#9c4a52" />
-              <rect x="4.5" y="20.5" width="20" height="5.5" rx="2.75" fill="#e6dccb" />
-              <circle cx="25.6" cy="16" r="3" fill="#e6dccb" />
-            </svg>
-          </button>
-        </div>
-
         {hint && !welcome && !banner && !drop && mode === "idle" && (
           <div className="hint glass" role="status">
             <span>{touch ? "Pinch to explore, or" : "Zoom in to explore, or"}</span>
@@ -2207,6 +2165,11 @@ export default function LightsMap() {
             </button>
           </div>
         )}
+
+        {/* The hat sits right above the dock, so the first-load hint can't push it up the map */}
+        <div className="credits">
+          <SantaHat />
+        </div>
 
         {banner && (
           <div className="banner glass" role="status">
