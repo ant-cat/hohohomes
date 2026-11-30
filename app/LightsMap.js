@@ -2078,8 +2078,8 @@ export default function LightsMap() {
                     ? "public display"
                     : "public displays"
                   : count === 1
-                    ? "house lit"
-                    : "houses lit"}
+                    ? "display lit"
+                    : "displays lit"}
             </p>
           </div>
           <div className="bar-icons">
