@@ -518,3 +518,43 @@ button { cursor: pointer; }
 @keyframes drop-in { from { opacity: 0; transform: translate(-50%, -10px); } to { opacity: 1; transform: translate(-50%, 0); } }
 @keyframes pin-bob { 0%, 100% { transform: translateY(0); } 40% { transform: translateY(-4px); } 60% { transform: translateY(0); } 75% { transform: translateY(-2px); } }
 @media (prefers-reduced-motion: reduce) { .loc-help, .loc-pin { animation: none; } }
+
+/* "Brighten your community": a small card above the dock pointing to local giving */
+.give { border-radius: 18px; padding: 8px 6px 8px 10px; font-size: 14px; position: relative; overflow: hidden;
+  animation: up .35s cubic-bezier(.2, .9, .3, 1.15) .4s both; }
+.give::before { content: ""; position: absolute; inset: -1px; border-radius: inherit; pointer-events: none;
+  background: linear-gradient(110deg, transparent 30%, rgba(255, 214, 140, .16) 45%, transparent 60%);
+  background-size: 250% 100%; animation: give-sheen 7s ease-in-out 1.2s infinite; }
+@keyframes give-sheen { 0% { background-position: 120% 0; } 30%, 100% { background-position: -40% 0; } }
+.give-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.give-gift { flex: none; font-size: 24px; line-height: 1; display: inline-block; transform-origin: 50% 85%;
+  filter: drop-shadow(0 0 8px rgba(255, 201, 77, .35)); animation: give-wiggle 4.5s ease-in-out 1s infinite; }
+@keyframes give-wiggle { 0%, 82%, 100% { transform: rotate(0) scale(1); } 86% { transform: rotate(-12deg) scale(1.08); }
+  90% { transform: rotate(10deg) scale(1.08); } 94% { transform: rotate(-5deg); } }
+.give-words { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.give-words b { color: var(--gold); font-weight: 800; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.give-words span { color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.give-more { flex: none; min-height: 36px; border: 0; border-radius: 999px; padding: 8px 12px; font-weight: 700;
+  font-size: 13px; background: var(--gold-soft); color: var(--gold); white-space: nowrap; }
+.give-more:active { transform: translateY(1px); }
+.give-x { flex: none; width: 32px; height: 32px; border: 0; background: none; color: var(--muted); font-size: 13px; padding: 0; }
+.give.open .give-words span { white-space: normal; }
+.give-list { list-style: none; margin: 10px 0 0; padding: 0 4px 0 0; display: flex; flex-direction: column; gap: 6px; }
+.give-list li { animation: up .3s cubic-bezier(.2, .9, .3, 1.15) calc(var(--i) * 70ms) both; }
+.give-list a { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 8px 12px; border-radius: 14px;
+  text-decoration: none; color: var(--text); background: rgba(255, 255, 255, .05); border: 1px solid rgba(255, 255, 255, .06);
+  transition: background .15s, border-color .15s; }
+.give-list a:hover, .give-list a:focus-visible { background: var(--gold-soft); border-color: rgba(255, 201, 77, .35); outline: none; }
+.give-list a:active { transform: translateY(1px); }
+.give-list .e { flex: none; width: 24px; font-size: 20px; text-align: center; }
+.give-way { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.give-way b { font-weight: 700; font-size: 14px; }
+.give-way span { color: var(--muted); font-size: 12px; }
+.give-go { flex: none; color: var(--gold); font-weight: 700; }
+.give-note { margin: 8px 4px 2px; font-size: 11px; color: rgba(169, 176, 198, .75); }
+.credits-give { border: 0; background: none; padding: 0; font-size: 12px; color: var(--gold); cursor: pointer; }
+.credits-give:hover { text-decoration: underline; }
+@media (prefers-reduced-motion: reduce) {
+  .give, .give-list li { animation: none; }
+  .give::before, .give-gift { animation: none; }
+}
