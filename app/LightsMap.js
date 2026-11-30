@@ -243,12 +243,6 @@ function summarize(pins) {
   };
 }
 
-// A zone's line under its name: homes first, then Showstoppers and public displays.
-function zoneMeta(homes, stars, named) {
-  if (!homes && named) return `${named} public ${named === 1 ? "display" : "displays"} ⭐`;
-  return `${homes} ${homes === 1 ? "home" : "homes"}${stars ? ` • ${stars} 🤩` : ""}${named ? ` • ${named} ⭐` : ""}`;
-}
-
 function loadMuted() {
   try {
     return localStorage.getItem("hh:muted") === "1";
@@ -969,7 +963,7 @@ export default function LightsMap() {
           ? `${n} ${n === 1 ? "showstopper" : "showstoppers"} 🤩`
           : filterRef.current === "disp"
             ? `${n} public ${n === 1 ? "display" : "displays"} ⭐`
-            : zoneMeta(n - named, stars, named);
+            : `${n} houses${stars ? ` • ${stars} 🤩` : ""}${named ? ` • ${named} ⭐` : ""}`;
       el.append(name, meta);
       el.addEventListener("click", (e) => {
         e.stopPropagation();
@@ -2054,9 +2048,6 @@ export default function LightsMap() {
   const showTray = drop && trayOpen && mode !== "adjusting";
   const showDock = !showTray && !banner;
 
-  // The total counts every pin; public displays are counted on their own, so homes are the rest.
-  const homes = count === null ? 0 : Math.max(0, count - displays);
-
   return (
     <main className={`app mode-${mode}`}>
       <div ref={mapEl} className="map" inert={welcome || undefined} />
@@ -2077,35 +2068,18 @@ export default function LightsMap() {
               HoHo<span>Homes</span>
             </h1>
             <p className="count" aria-live="polite">
-              {count === null ? (
-                <b>…</b>
-              ) : filter === "show" ? (
-                <>
-                  <b>{shows}</b> {shows === 1 ? "showstopper" : "showstoppers"}
-                </>
-              ) : filter === "disp" ? (
-                <>
-                  <b>{displays}</b> {displays === 1 ? "public display" : "public displays"}
-                </>
-              ) : displays ? (
-                // Homes and public displays side by side, so the homes number grows on its own.
-                <span title={`${homes} ${homes === 1 ? "home" : "homes"} and ${displays} public ${displays === 1 ? "display" : "displays"}`}>
-                  <b>{homes}</b> {homes === 1 ? "home" : "homes"}
-                  <span className="count-dot" aria-hidden="true">
-                    {" "}
-                    ·{" "}
-                  </span>
-                  <b>{displays}</b>{" "}
-                  <span className="count-star" aria-hidden="true">
-                    ⭐
-                  </span>
-                  <span className="sr-only">public {displays === 1 ? "display" : "displays"}</span>
-                </span>
-              ) : (
-                <>
-                  <b>{homes}</b> {homes === 1 ? "home lit" : "homes lit"}
-                </>
-              )}
+              <b>{count === null ? "…" : filter === "show" ? shows : filter === "disp" ? displays : count}</b>{" "}
+              {filter === "show"
+                ? shows === 1
+                  ? "showstopper"
+                  : "showstoppers"
+                : filter === "disp"
+                  ? displays === 1
+                    ? "public display"
+                    : "public displays"
+                  : count === 1
+                    ? "display lit"
+                    : "displays lit"}
             </p>
           </div>
           <div className="bar-icons">
