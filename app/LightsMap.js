@@ -1813,7 +1813,7 @@ export default function LightsMap() {
   //
   // "Neighborhood" in the tray: the tap was for a whole area, not one house. Saving it tags the
   // neighborhood where they tapped (or counts as a second look at one nearby) and takes the
-  // house back out. Like a public display, its name shows once someone else confirms it.
+  // house back out. Its name shows right away (lib/hoods.js NEEDS_CONFIRM).
 
   const endHoodSession = useCallback(() => {
     hoodSessionRef.current = null;
@@ -1851,14 +1851,14 @@ export default function LightsMap() {
     takeBack(s, true);
 
     const hood = data.hood;
-    if (data.status === "pending") rememberMyHood(hood.id, checked.name);
+    if (data.status === "pending" || data.status === "added") rememberMyHood(hood.id, checked.name);
     if (data.status === "confirmed" || data.status === "seen") rememberSawHood(hood.id);
     hoodSessionRef.current = { token: data.token, id: hood.id };
     setHoodDrop({ status: data.status, name: hood.n || checked.name, token: data.token });
     track("tag_hood", { status: data.status });
     markGiveReady();
     const map = mapRef.current;
-    if (data.status === "confirmed" || data.status === "pending") {
+    if (data.status === "confirmed" || data.status === "pending" || data.status === "added") {
       haptic([20, 40, 20]);
       if (!mutedRef.current) chime(true);
     }
@@ -2579,9 +2579,9 @@ export default function LightsMap() {
                         : "🏘️ Neighborhood added"}
               </b>
               <span className="block-where">
-                {hoodDrop.status === "pending" || hoodDrop.status === "same"
+                {hoodDrop.status === "pending"
                   ? "It glows for everyone once someone else confirms it"
-                  : hoodDrop.status === "confirmed"
+                  : hoodDrop.status === "confirmed" || hoodDrop.status === "added"
                     ? `${hoodDrop.name} is on the map now`
                     : hoodDrop.name}
               </span>
@@ -2688,7 +2688,7 @@ export default function LightsMap() {
             )}
             {drop.kind === "hood" && (
               <p className="name-note">
-                A whole area worth driving through. It glows on the map once someone else confirms it.
+                A whole area worth driving through. It glows on the map with its name.
               </p>
             )}
             {drop.kind === "display" && (

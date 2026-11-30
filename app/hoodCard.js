@@ -58,8 +58,8 @@ export function hoodNode(hood, { onSee, onRemove }) {
   see.type = "button";
   see.className = "lit-btn hood-see";
   const label = hood.ok ? "✨ I drove it too" : "✨ I see it too";
-  see.textContent = saw ? "Thanks! ✨" : label;
-  see.disabled = saw;
+  see.textContent = saw ? "Thanks! ✨" : mine ? "🏘️ You tagged this" : label;
+  see.disabled = saw || Boolean(mine);
   see.addEventListener("click", () => {
     see.disabled = true;
     see.textContent = "Thanks! ✨";
@@ -74,8 +74,8 @@ export function hoodNode(hood, { onSee, onRemove }) {
   if (hood.ok) {
     el.appendChild(div("pop-kind", "🏘️ Lit neighborhood"));
     el.appendChild(div("pop-title display", hood.n));
-    const c = hood.c || 2;
-    el.appendChild(div("pop-meta", `${c} people say the whole area is lit`));
+    const c = hood.c || 1;
+    el.appendChild(div("pop-meta", c === 1 ? "1 person says the whole area is lit" : `${c} people say the whole area is lit`));
     el.appendChild(div("lit-ago", seen(hood.u || hood.t)));
     el.appendChild(see);
   } else {
