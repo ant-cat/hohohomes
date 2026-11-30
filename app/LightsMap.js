@@ -19,6 +19,8 @@ import { blockGlow, blockTitle, midpoint, sameStreet, metersToLine, MERGE_METERS
 import { findStreet, nearbyAddresses, hundredFrom } from "./street";
 import { blockNode } from "./blockCard";
 import { rememberMyBlock, dropMyBlock, myBlockCells, reconcileMyBlocks, withMyBlocks } from "./mine";
+import { checkHoodName } from "../lib/hoods";
+import { hoodNode, rememberMyHood, forgetMyHood, rememberSawHood } from "./hoodCard";
 
 const STYLE = "https://tiles.openfreemap.org/styles/dark";
 // Below LOAD_ZOOM the map shows one glow per area (nearby 1° cells from the national summary,
@@ -49,6 +51,13 @@ const SPARK_COLORS = ["#fff1c9", "#ff5a5f", "#ffc94d", "#5fe39a", "#7cc4ff", "#f
 // band along the street with a string of bulbs that chase along it.
 const BLOCK_MIN_ZOOM = 10;
 const BULB_SPACING_M = 11;
+// Lit neighborhoods (lib/hoods.js): a soft glow over the whole area, ringed with fairy lights up
+// close. Zoomed out it's a small warm dot; its name shows from HOOD_NAME_ZOOM in.
+const HOOD_MIN_ZOOM = LOAD_ZOOM;
+const HOOD_NAME_ZOOM = 11.5;
+const HOOD_PENDING_ZOOM = 13.5; // an unconfirmed one only shows its "Lit neighborhood?" label up close
+const HOOD_BULB_SPACING_M = 16;
+const MAX_HOOD_LABELS = 40;
 // GPS worse than this can't tell one street from the next, so you tap the house instead.
 const BLOCK_MAX_ACCURACY_M = 80;
 // Reports this close to a house count toward it (the server's rule too, in lib/pins.js).
@@ -173,6 +182,62 @@ function blocksGeoJSON(blocks, filter = "all") {
   return { lines: { type: "FeatureCollection", features: lines }, bulbs: { type: "FeatureCollection", features: bulbs } };
 }
 
+// Lit neighborhoods as points (the glow, sized in meters on the ground) and a ring of bulbs.
+// k is the glow's radius in pixels at zoom 0 (512 px tiles), so the map can scale it with zoom.
+function hoodsGeoJSON(hoods, filter = "all") {
+  const glows = [];
+  const bulbs = [];
+  if (filter === "all") {
+    for (const h of hoods) {
+      const r = h.r || 250;
+      const cos = Math.cos((h.lat * Math.PI) / 180);
+      const k = r / (78271.517 * cos);
+      const ok = h.ok ? 1 : 0;
+      glows.push({ type: "Feature", geometry: { type: "Point", coordinates: [h.lng, h.lat] }, properties: { id: h.id, k, ok } });
+      if (!ok) continue;
+      const n = Math.max(24, Math.round((2 * Math.PI * r) / HOOD_BULB_SPACING_M));
+      const seed = hash(h.id);
+      for (let i = 0; i < n; i++) {
+        const a = (i / n) * 2 * Math.PI;
+        const lat = h.lat + ((r * Math.sin(a)) / 111320);
+        const lng = h.lng + ((r * Math.cos(a)) / (111320 * cos));
+        bulbs.push({
+          type: "Feature",
+          geometry: { type: "Point", coordinates: [lng, lat] },
+          properties: { id: h.id, ph: i % 3, h: (seed + i) % SPARK_COLORS.length },
+        });
+      }
+    }
+  }
+  return { glows: { type: "FeatureCollection", features: glows }, bulbs: { type: "FeatureCollection", features: bulbs } };
+}
+
+// A confirmed neighborhood glows warm; one waiting for a second look is a faint cool haze that
+// only shows up close.
+const hoodGlowOpacity = (lift) => [
+  "step",
+  ["zoom"],
+  ["case", ["==", ["get", "ok"], 1], 0.3 + lift, 0],
+  HOOD_PENDING_ZOOM,
+  ["case", ["==", ["get", "ok"], 1], 0.3 + lift, 0.12],
+];
+
+// A neighborhood's floating name: a little string of lights over "Lana Drive loop".
+function makeHoodLabel(h) {
+  const el = document.createElement("button");
+  el.type = "button";
+  el.className = `hood-label${h.ok ? "" : " pending"}`;
+  el.setAttribute("aria-label", h.ok ? `Lit neighborhood: ${h.n}` : "Lit neighborhood, waiting for a second look");
+  const lights = document.createElement("span");
+  lights.className = "hood-lights";
+  lights.setAttribute("aria-hidden", "true");
+  for (let i = 0; i < 5; i++) lights.appendChild(document.createElement("i"));
+  const name = document.createElement("b");
+  name.textContent = h.ok ? h.n : "Lit neighborhood?";
+  el.append(lights, name);
+  return el;
+}
+
 function makeOrb(p) {
   const h = hash(p.id);
   const el = document.createElement("button");
@@ -280,6 +345,10 @@ export default function LightsMap() {
   const fromBlockRef = useRef(null); // picking a house from a lit block's card
   const openBlockRef = useRef(() => {});
   const youRef = useRef(null); // the blue "you are here" dot
+  const hoodsRef = useRef(new Map()); // cell -> lit neighborhoods downloaded so far
+  const hoodLabelsRef = useRef(new Map()); // id -> { marker, ok, n }
+  const hoodSessionRef = useRef(null); // your last neighborhood tag: token, for Undo
+  const openHoodRef = useRef(() => {});
 
   const [count, setCount] = useState(null);
   const [shows, setShows] = useState(0); // how many Showstoppers
@@ -291,6 +360,7 @@ export default function LightsMap() {
   const [locHelp, setLocHelp] = useState(null); // { title, fix, action, again } when finding you didn't work
   const [blockDrop, setBlockDrop] = useState(null); // { status, title, merged, counted } after lighting a block
   const [finding, setFinding] = useState(""); // "" | "you" | "street": what "I see lights here" is waiting on
+  const [hoodDrop, setHoodDrop] = useState(null); // { status, name, saving } after tagging a neighborhood
 
   // Keep the bottom dock above the on-screen keyboard while typing an address.
   useEffect(() => {
@@ -428,6 +498,38 @@ export default function LightsMap() {
       o.el.classList.toggle("tonight", phase === "tonight");
       o.el.classList.toggle("show", isShowstopper(p));
     }
+
+    // Neighborhood names float over their glow: confirmed ones from HOOD_NAME_ZOOM in, a
+    // "Lit neighborhood?" asking for a second look only up close.
+    const labels = hoodLabelsRef.current;
+    const wantHoods = new Map();
+    if (filterRef.current === "all" && zoom >= HOOD_NAME_ZOOM) {
+      const b = map.getBounds();
+      const c = map.getCenter();
+      const list = [...hoodsRef.current.values()]
+        .flat()
+        .filter((h) => (h.ok || zoom >= HOOD_PENDING_ZOOM) && b.contains([h.lng, h.lat]))
+        .sort((x, y) => (x.lng - c.lng) ** 2 + (x.lat - c.lat) ** 2 - ((y.lng - c.lng) ** 2 + (y.lat - c.lat) ** 2))
+        .slice(0, MAX_HOOD_LABELS);
+      for (const h of list) wantHoods.set(h.id, h);
+    }
+    for (const [id, l] of labels) {
+      const h = wantHoods.get(id);
+      if (!h || Boolean(h.ok) !== l.ok || (h.n || "") !== l.n) {
+        l.marker.remove();
+        labels.delete(id);
+      }
+    }
+    for (const [id, h] of wantHoods) {
+      if (labels.has(id)) continue;
+      const el = makeHoodLabel(h);
+      el.addEventListener("click", (e) => {
+        e.stopPropagation();
+        if (modeRef.current === "idle") openHoodRef.current(id);
+      });
+      const marker = new lib.Marker({ element: el, anchor: "center" }).setLngLat([h.lng, h.lat]).addTo(map);
+      labels.set(id, { marker, ok: Boolean(h.ok), n: h.n || "" });
+    }
   }, []);
 
   // Redraws everything from the downloaded cells and the national summary.
@@ -458,6 +560,13 @@ export default function LightsMap() {
         const g = blocksGeoJSON(flatBlocks(), filter);
         bsrc.setData(g.lines);
         bulbSrc.setData(g.bulbs);
+      }
+      const hsrc = map && map.getSource("hoods");
+      const hbulbSrc = map && map.getSource("hood-bulbs");
+      if (hsrc && hbulbSrc) {
+        const g = hoodsGeoJSON(flatHoods(), filter);
+        hsrc.setData(g.glows);
+        hbulbSrc.setData(g.bulbs);
       }
       const sum = map && map.getSource("summary");
       if (sum) {
@@ -493,12 +602,13 @@ export default function LightsMap() {
   // Everything on the map: the downloaded cells, plus houses you just tapped that are still saving.
   const flatPins = () => [...[...cellsRef.current.values()].flatMap((c) => c.pins), ...pendingRef.current.values()];
   const flatBlocks = () => [...[...blocksRef.current.values()].flat(), ...pendingBlocksRef.current.values()];
+  const flatHoods = () => [...hoodsRef.current.values()].flat();
 
   // Takes cells from the server and redraws. A save's reply (saved) is the truth for its cells.
   // A download may come from a short-lived cache, so your own recent houses are laid over it.
   // blocks: the lit blocks of the same cells, when the server sent them.
   const applyCells = useCallback(
-    (cells, { saved = true, blocks } = {}) => {
+    (cells, { saved = true, blocks, hoods } = {}) => {
       if (!cells) return;
       if (saved) reconcileMine(cells);
       else cells = withMine(cells);
@@ -507,15 +617,18 @@ export default function LightsMap() {
         else blocks = withMyBlocks(blocks);
         for (const [cell, list] of Object.entries(blocks)) blocksRef.current.set(cell, list);
       }
+      if (hoods) for (const [cell, list] of Object.entries(hoods)) hoodsRef.current.set(cell, list);
       const now = Date.now();
       const summary = (summaryRef.current ||= {});
       for (const [cell, pins] of Object.entries(cells)) {
         cellsRef.current.set(cell, { pins, at: now });
-        // A cell with only lit blocks stays in the summary, so it keeps being downloaded.
-        const nb = (blocksRef.current.get(cell) || []).length;
+        // A cell with only lit blocks or neighborhoods stays in the summary, so it keeps being downloaded.
+        const cellBlocks = blocksRef.current.get(cell) || [];
+        const cellHoods = hoodsRef.current.get(cell) || [];
+        const nb = cellBlocks.length + cellHoods.length;
         if (pins.length) summary[cell] = { ...summarize(pins), b: nb };
         else if (nb) {
-          const m = midpoint(blocksRef.current.get(cell)[0].g);
+          const m = cellBlocks.length ? midpoint(cellBlocks[0].g) : cellHoods[0];
           summary[cell] = { n: 0, s: 0, d: 0, b: nb, lat: m.lat, lng: m.lng };
         } else delete summary[cell];
       }
@@ -623,7 +736,7 @@ export default function LightsMap() {
     loadingRef.current = true;
     try {
       const data = await (await fetch(`/api/pins?cells=${need.join(",")}`)).json();
-      applyCells(data.cells, { saved: false, blocks: data.blocks });
+      applyCells(data.cells, { saved: false, blocks: data.blocks, hoods: data.hoods });
     } catch {
     } finally {
       loadingRef.current = false;
@@ -1107,6 +1220,63 @@ export default function LightsMap() {
           if (f) flyToRegionRef.current(f);
         });
 
+        // Lit neighborhoods: a soft glow over the whole area (sized in meters, so it covers the same
+        // streets at every zoom), ringed with colored bulbs up close. Under everything else.
+        const hoodData = hoodsGeoJSON(flatHoods(), filterRef.current);
+        map.addSource("hoods", { type: "geojson", data: hoodData.glows });
+        map.addSource("hood-bulbs", { type: "geojson", data: hoodData.bulbs });
+        // Zoomed out it never shrinks below a small warm dot, so a neighborhood still shows.
+        const hoodRadius = (scale) => [
+          "interpolate",
+          ["exponential", 2],
+          ["zoom"],
+          HOOD_MIN_ZOOM,
+          ["max", 5, ["*", ["get", "k"], 2 ** HOOD_MIN_ZOOM * scale]],
+          12,
+          ["max", 9, ["*", ["get", "k"], 2 ** 12 * scale]],
+          22,
+          ["*", ["get", "k"], 2 ** 22 * scale],
+        ];
+        map.addLayer({
+          id: "hood-glow",
+          type: "circle",
+          source: "hoods",
+          minzoom: HOOD_MIN_ZOOM,
+          paint: {
+            "circle-radius": hoodRadius(1.15),
+            "circle-color": ["case", ["==", ["get", "ok"], 1], "#ffb23f", "#b9c4ff"],
+            "circle-blur": 0.75,
+            "circle-opacity": hoodGlowOpacity(0),
+            "circle-pitch-alignment": "map",
+          },
+        });
+        map.addLayer({
+          id: "hood-core",
+          type: "circle",
+          source: "hoods",
+          minzoom: HOOD_MIN_ZOOM,
+          filter: ["==", ["get", "ok"], 1],
+          paint: {
+            "circle-radius": hoodRadius(0.55),
+            "circle-color": "#ffe7a8",
+            "circle-blur": 1,
+            "circle-opacity": 0.16,
+            "circle-pitch-alignment": "map",
+          },
+        });
+        map.addLayer({
+          id: "hood-bulbs",
+          type: "circle",
+          source: "hood-bulbs",
+          minzoom: 13.5,
+          paint: {
+            "circle-radius": ["interpolate", ["linear"], ["zoom"], 13.5, 1.4, 16, 2.4, 18, 4],
+            "circle-color": ["match", ["get", "h"], ...SPARK_COLORS.slice(1).flatMap((c, i) => [i + 1, c]), SPARK_COLORS[0]],
+            "circle-blur": 0.35,
+            "circle-opacity": 0.9,
+          },
+        });
+
         // Lit blocks: a warm band along the street, brighter with every tap, with a string of
         // colored bulbs chasing along it. Under the houses and their zones.
         const blockData = blocksGeoJSON(flatBlocks(), filterRef.current);
@@ -1168,12 +1338,25 @@ export default function LightsMap() {
         const still = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
         if (!still) {
           let beat = 0;
+          let breath = 0;
           blockChaseRef.current = setInterval(() => {
-            if (document.hidden || map.getZoom() < 14 || !flatBlocks().length) return;
+            if (document.hidden) return;
+            const hoodsHere = flatHoods().length && map.getZoom() >= HOOD_MIN_ZOOM;
+            const blocksHere = flatBlocks().length && map.getZoom() >= 14;
+            if (!hoodsHere && !blocksHere) return;
             beat = (beat + 1) % 3;
             try {
-              map.setPaintProperty("block-bulbs", "circle-opacity", ["match", ["%", ["+", ["get", "ph"], beat], 3], 0, 1, 1, 0.55, 0.2]);
-              map.setPaintProperty("block-halo", "line-opacity", ["+", beat === 0 ? 0.46 : 0.4, ["*", 0.35, ["get", "b"]]]);
+              if (blocksHere) {
+                map.setPaintProperty("block-bulbs", "circle-opacity", ["match", ["%", ["+", ["get", "ph"], beat], 3], 0, 1, 1, 0.55, 0.2]);
+                map.setPaintProperty("block-halo", "line-opacity", ["+", beat === 0 ? 0.46 : 0.4, ["*", 0.35, ["get", "b"]]]);
+              }
+              if (hoodsHere) {
+                // The ring of bulbs chases around the neighborhood; its glow breathes slowly.
+                map.setPaintProperty("hood-bulbs", "circle-opacity", ["match", ["%", ["+", ["get", "ph"], beat], 3], 0, 1, 1, 0.5, 0.18]);
+                breath = (breath + 1) % 12;
+                const lift = Math.sin((breath / 12) * 2 * Math.PI) * 0.06;
+                map.setPaintProperty("hood-glow", "circle-opacity", hoodGlowOpacity(lift));
+              }
             } catch {}
           }, 420);
         }
@@ -1287,7 +1470,7 @@ export default function LightsMap() {
 
       map.on("click", (e) => {
         const target = e.originalEvent && e.originalEvent.target;
-        if (target && target.closest && target.closest(".orb, .zone-label")) return;
+        if (target && target.closest && target.closest(".orb, .zone-label, .hood-label")) return;
         if (modeRef.current === "picking") dropAtRef.current(e.lngLat);
         else if (modeRef.current === "adjusting" && adjustRef.current) adjustRef.current.setLngLat(e.lngLat);
       });
@@ -1297,6 +1480,7 @@ export default function LightsMap() {
       clearInterval(blockChaseRef.current);
       orbsRef.current.clear();
       zonesRef.current.clear();
+      hoodLabelsRef.current.clear();
       if (youRef.current) youRef.current.destroy();
       youRef.current = null;
       if (map) map.remove();
@@ -1489,14 +1673,8 @@ export default function LightsMap() {
   );
   dropAtRef.current = dropAt;
 
-  const undo = useCallback(async () => {
-    const s = sessionRef.current;
-    if (!s) return;
-    clearTimeout(vibeTimerRef.current);
-    sessionRef.current = null;
-    setDrop(null);
-    setTrayOpen(false);
-    haptic(15);
+  // Takes a dropped house back out. quiet: it became a neighborhood, so no "Pin removed".
+  const takeBack = useCallback(async (s, quiet = false) => {
     // Take it off the map right away, and put it back if the undo doesn't go through.
     let restore = null;
     if (!s.token) {
@@ -1521,7 +1699,7 @@ export default function LightsMap() {
       scoutUndone(s.pinId);
       applyCells(data.cells, { blocks: data.blocks });
       dropMine(s.pinId); // if it was someone else's house too, it stays, just not as yours
-      say("Pin removed");
+      if (!quiet) say("Pin removed");
     } catch (err) {
       if (restore) restore();
       else if (s.saved) {
@@ -1529,9 +1707,20 @@ export default function LightsMap() {
         applyCells(s.saved.cells, { blocks: s.saved.blocks });
         rememberMine(s.saved.pin);
       }
-      say(err.message);
+      if (!quiet) say(err.message);
     }
   }, [applyCells, patchPin, dropPending, say]);
+
+  const undo = useCallback(() => {
+    const s = sessionRef.current;
+    if (!s) return;
+    clearTimeout(vibeTimerRef.current);
+    sessionRef.current = null;
+    setDrop(null);
+    setTrayOpen(false);
+    haptic(15);
+    takeBack(s);
+  }, [takeBack]);
 
   const toggleVibe = useCallback(
     (id) => {
@@ -1596,8 +1785,8 @@ export default function LightsMap() {
       if (!s || s.kind === kind) return;
       s.kind = kind;
       haptic(10);
-      setDrop((d) => d && { ...d, kind, dstatus: kind === "home" ? "" : d.dstatus });
-      if (kind === "home" && s.sentName) sendDisplay(s, "");
+      setDrop((d) => d && { ...d, kind, dstatus: kind === "display" ? d.dstatus : "" });
+      if (kind !== "display" && s.sentName) sendDisplay(s, "");
     },
     [sendDisplay]
   );
@@ -1620,11 +1809,171 @@ export default function LightsMap() {
     return sendDisplay(s, checked.name, { from: w.from, to: w.to, hours: w.hours.trim() });
   }, [sendDisplay, say]);
 
+  // --- Tagging a neighborhood ------------------------------------------------
+  //
+  // "Neighborhood" in the tray: the tap was for a whole area, not one house. Saving it tags the
+  // neighborhood where they tapped (or counts as a second look at one nearby) and takes the
+  // house back out. Its name shows right away (lib/hoods.js NEEDS_CONFIRM).
+
+  const endHoodSession = useCallback(() => {
+    hoodSessionRef.current = null;
+    setHoodDrop(null);
+  }, []);
+
+  const saveHood = useCallback(async () => {
+    const s = sessionRef.current;
+    if (!s || s.kind !== "hood") return true;
+    const checked = checkHoodName(nameRef.current);
+    if (checked.error) {
+      say(checked.error, 4000);
+      return false;
+    }
+    document.activeElement && document.activeElement.blur();
+    setDrop((d) => d && { ...d, dstatus: "saving" });
+    const spot = s.gps || s.lngLat;
+    let data;
+    try {
+      data = await api("POST", "/api/hoods", { lat: spot.lat, lng: spot.lng, name: checked.name });
+    } catch (err) {
+      if (sessionRef.current === s) setDrop((d) => d && { ...d, dstatus: "" });
+      say(err.message, 4000);
+      return false;
+    }
+    lastWriteRef.current = Date.now();
+    applyCells(data.cells, { blocks: data.blocks, hoods: data.hoods });
+    // The house they tapped was standing in for the neighborhood: take it back out.
+    clearTimeout(vibeTimerRef.current);
+    if (sessionRef.current === s) {
+      sessionRef.current = null;
+      setDrop(null);
+      setTrayOpen(false);
+    }
+    takeBack(s, true);
+
+    const hood = data.hood;
+    if (data.status === "pending" || data.status === "added") rememberMyHood(hood.id, checked.name);
+    if (data.status === "confirmed" || data.status === "seen") rememberSawHood(hood.id);
+    hoodSessionRef.current = { token: data.token, id: hood.id };
+    setHoodDrop({ status: data.status, name: hood.n || checked.name, token: data.token });
+    track("tag_hood", { status: data.status });
+    markGiveReady();
+    const map = mapRef.current;
+    if (data.status === "confirmed" || data.status === "pending" || data.status === "added") {
+      haptic([20, 40, 20]);
+      if (!mutedRef.current) chime(true);
+    }
+    if (map) {
+      // Pull back so the whole glow fits, then light it up.
+      map.flyTo({ center: [hood.lng, hood.lat], zoom: 15.2, speed: 1.2, offset: [0, -40], essential: true });
+      map.once("moveend", () => lightUp(libRef.current, map, { lng: hood.lng, lat: hood.lat }));
+    }
+    return true;
+  }, [applyCells, takeBack, say]);
+
+  const undoHood = useCallback(async () => {
+    const h = hoodSessionRef.current;
+    endHoodSession();
+    if (!h || !h.token) return;
+    haptic(15);
+    try {
+      const data = await api("PATCH", "/api/hoods", { token: h.token, action: "undo" });
+      lastWriteRef.current = Date.now();
+      forgetMyHood(h.id);
+      applyCells(data.cells, { blocks: data.blocks, hoods: data.hoods });
+      say("Neighborhood taken back");
+    } catch (err) {
+      say(err.message);
+    }
+  }, [endHoodSession, applyCells, say]);
+
+  // The toast tidies itself away.
+  useEffect(() => {
+    if (!hoodDrop) return;
+    const t = setTimeout(endHoodSession, 9000);
+    return () => clearTimeout(t);
+  }, [hoodDrop, endHoodSession]);
+
+  const hoodCell = (id) => {
+    const found = [...hoodsRef.current].find(([, list]) => list.some((h) => h.id === id));
+    return found ? found[0] : "";
+  };
+
+  // "I see it too" on a neighborhood's card.
+  const seeHood = useCallback(
+    async (hood) => {
+      haptic(25);
+      if (!mutedRef.current) chime(false);
+      try {
+        const data = await api("POST", `/api/hoods/${hood.id}/see?cell=${hoodCell(hood.id)}`);
+        lastWriteRef.current = Date.now();
+        rememberSawHood(hood.id);
+        applyCells(data.cells, { blocks: data.blocks, hoods: data.hoods });
+        if (popupRef.current) popupRef.current.remove();
+        track("see_hood", { status: data.status });
+        if (data.status === "confirmed") {
+          say(`🏘️ Confirmed! ${data.hood.n} is on the map now`, 4500);
+          const map = mapRef.current;
+          if (map) lightUp(libRef.current, map, { lng: data.hood.lng, lat: data.hood.lat });
+        } else say("Thanks! 🏘️");
+      } catch (err) {
+        say(err.message);
+        throw err;
+      }
+    },
+    [applyCells, say]
+  );
+
+  const removeHood = useCallback(
+    async (hood) => {
+      try {
+        const res = await fetch(`/api/hoods/${hood.id}?cell=${hoodCell(hood.id)}`, {
+          method: "DELETE",
+          headers: { "x-admin-key": adminKeyRef.current },
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(typeof data.error === "string" ? data.error : "Could not remove that, try again.");
+        lastWriteRef.current = Date.now();
+        if (popupRef.current) popupRef.current.remove();
+        applyCells(data.cells, { blocks: data.blocks, hoods: data.hoods });
+        say("Neighborhood removed");
+      } catch (err) {
+        say(err.message);
+        throw err;
+      }
+    },
+    [applyCells, say]
+  );
+
+  const openHood = useCallback(
+    (id) => {
+      const map = mapRef.current;
+      const lib = libRef.current;
+      const hood = flatHoods().find((h) => h.id === id);
+      if (!map || !lib || !hood) return;
+      if (popupRef.current) popupRef.current.remove();
+      popupRef.current = new lib.Popup({ offset: 22, maxWidth: "280px" })
+        .setLngLat([hood.lng, hood.lat])
+        .setDOMContent(hoodNode(hood, { onSee: seeHood, onRemove: adminKeyRef.current ? removeHood : null }))
+        .addTo(map);
+      const y = map.project([hood.lng, hood.lat]).y;
+      const card = popupRef.current.getElement().getBoundingClientRect().height;
+      const top = document.querySelector(".top");
+      const minY = (top ? top.getBoundingClientRect().bottom : 0) + card + 24;
+      if (y < minY) map.panBy([0, y - minY], { duration: 350 });
+    },
+    [seeHood, removeHood]
+  );
+  openHoodRef.current = openHood;
+
   const trayDone = useCallback(async () => {
     const s = sessionRef.current;
     if (s && s.kind === "display" && nameRef.current.trim() && !(await saveDisplay())) return;
+    if (s && s.kind === "hood" && nameRef.current.trim()) {
+      await saveHood();
+      return;
+    }
     setTrayOpen(false);
-  }, [saveDisplay]);
+  }, [saveDisplay, saveHood]);
 
   const clearAdjust = useCallback(() => {
     if (adjustRef.current) adjustRef.current.remove();
@@ -1670,7 +2019,7 @@ export default function LightsMap() {
   useEffect(() => {
     if (!drop || mode === "adjusting") return;
     // Naming a display takes typing; don't pull the tray away mid-word.
-    if (trayOpen && drop.kind === "display" && !drop.dstatus) return;
+    if (trayOpen && (drop.kind === "display" || drop.kind === "hood") && !drop.dstatus) return;
     const t = setTimeout(endSession, trayOpen ? 20000 : 6000);
     return () => clearTimeout(t);
   }, [drop, trayOpen, mode, endSession]);
@@ -2035,7 +2384,8 @@ export default function LightsMap() {
   let dropMsg = "";
   if (drop) {
     // The house is already on the map while it saves, so the message doesn't wait for the server.
-    if (drop.dstatus === "pending" || drop.dstatus === "same") dropMsg = "⭐ Display added";
+    if (drop.kind === "hood") dropMsg = drop.dstatus === "saving" ? "🏘️ Saving…" : "🏘️ Name the neighborhood";
+    else if (drop.dstatus === "pending" || drop.dstatus === "same") dropMsg = "⭐ Display added";
     else if (drop.dstatus === "confirmed") dropMsg = "⭐ Display confirmed!";
     else if (drop.dstatus === "seen" || drop.dstatus === "already") dropMsg = "⭐ Added your vote";
     else if (drop.merged) dropMsg = "Added your vote 🎄";
@@ -2214,6 +2564,39 @@ export default function LightsMap() {
           </div>
         )}
 
+        {hoodDrop && !drop && mode === "idle" && (
+          <div className="drop-toast block-toast hood-toast saved glass" role="status">
+            <span className="drop-msg block-msg">
+              <b>
+                {hoodDrop.status === "confirmed"
+                  ? "🏘️ Neighborhood confirmed!"
+                  : hoodDrop.status === "seen"
+                    ? "🏘️ Added your vote"
+                    : hoodDrop.status === "same"
+                      ? "🏘️ You already tagged this one"
+                      : hoodDrop.status === "already"
+                        ? "🏘️ You already confirmed this one"
+                        : "🏘️ Neighborhood added"}
+              </b>
+              <span className="block-where">
+                {hoodDrop.status === "pending"
+                  ? "It glows for everyone once someone else confirms it"
+                  : hoodDrop.status === "confirmed" || hoodDrop.status === "added"
+                    ? `${hoodDrop.name} is on the map now`
+                    : hoodDrop.name}
+              </span>
+            </span>
+            {hoodDrop.token && (
+              <button className="tbtn" onClick={undoHood}>
+                Undo
+              </button>
+            )}
+            <button className="tx" onClick={endHoodSession} aria-label="Dismiss">
+              ✕
+            </button>
+          </div>
+        )}
+
         {drop && mode !== "adjusting" && (
           <div className="drop-toast glass" role="status">
             <span className="drop-msg">{dropMsg}</span>
@@ -2237,11 +2620,11 @@ export default function LightsMap() {
               <span>What did you spot?</span>
               <button onClick={trayDone}>Done</button>
             </div>
-            <div className="kind" role="radiogroup" aria-label="Home or public display?">
+            <div className="kind" role="radiogroup" aria-label="Home, public display or neighborhood?">
               <button
                 type="button"
                 role="radio"
-                aria-checked={drop.kind !== "display"}
+                aria-checked={drop.kind === "home"}
                 className="kind-opt"
                 onClick={() => setKind("home")}
               >
@@ -2262,7 +2645,52 @@ export default function LightsMap() {
                 </span>
                 Public display
               </button>
+              <button
+                type="button"
+                role="radio"
+                aria-checked={drop.kind === "hood"}
+                className="kind-opt kind-hood"
+                onClick={() => setKind("hood")}
+              >
+                <span className="e kind-houses" aria-hidden="true">
+                  🏘️
+                </span>
+                Neighborhood
+              </button>
             </div>
+            {drop.kind === "hood" && (
+              <form
+                className="name-row hood-row"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  saveHood();
+                }}
+              >
+                <input
+                  type="text"
+                  value={drop.name}
+                  onChange={(e) => {
+                    nameRef.current = e.target.value;
+                    const name = e.target.value;
+                    setDrop((d) => d && { ...d, name, dstatus: "" });
+                  }}
+                  maxLength={NAME_MAX}
+                  placeholder="Name it, like Lana Drive loop"
+                  enterKeyHint="done"
+                  autoComplete="off"
+                  autoCapitalize="words"
+                  aria-label="Name of the neighborhood"
+                />
+                <button type="submit" disabled={Boolean(drop.dstatus) || !drop.name.trim()}>
+                  {drop.dstatus === "saving" ? "…" : "Save"}
+                </button>
+              </form>
+            )}
+            {drop.kind === "hood" && (
+              <p className="name-note">
+                A whole area worth driving through. It glows on the map with its name.
+              </p>
+            )}
             {drop.kind === "display" && (
               <form
                 className="name-row"
@@ -2344,7 +2772,8 @@ export default function LightsMap() {
                 {DISPLAY_SAID[drop.dstatus] || "Farms, parks, businesses, churches, drive-throughs. Homes stay unnamed."}
               </p>
             )}
-            <p className="vibe-label">The vibe? Tap any</p>
+            {drop.kind !== "hood" && <p className="vibe-label">The vibe? Tap any</p>}
+            {drop.kind !== "hood" && (
             <div className="chips">
               <button
                 className="chip chip-wow"
@@ -2368,6 +2797,7 @@ export default function LightsMap() {
                 );
               })}
             </div>
+            )}
           </div>
         )}
 
