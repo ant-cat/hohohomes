@@ -10,7 +10,7 @@ import { snapToBuilding, metersBetween, placeName } from "./geo";
 import { primeAudio, chime, haptic, lightUp } from "./fx";
 import { popupNode, isFresh, rememberConfirmed, rememberVoted, rememberMyDisplay, forgetMyDisplay } from "./popup";
 import Welcome, { shouldWelcome, rememberWelcomed } from "./Welcome";
-import GiveCard, { giveDismissed, rememberGiveDismissed, forgetGiveDismissed } from "./GiveCard";
+import GiveGift, { markGiveReady } from "./GiveCard";
 import { track } from "../lib/analytics";
 import { rememberMine, dropMine, myCells, reconcileMine, withMine } from "./mine";
 import { locate, locateTrouble } from "./locate";
@@ -318,7 +318,6 @@ export default function LightsMap() {
   const [welcome, setWelcome] = useState(false); // first visit on this device
   const [hint, setHint] = useState(false); // "near me or pinch to explore", until they move the map
   const [touch, setTouch] = useState(true);
-  const [give, setGive] = useState("hidden"); // hidden | closed | open: the "brighten your community" card
 
   useEffect(() => {
     modeRef.current = mode;
@@ -329,7 +328,6 @@ export default function LightsMap() {
     mutedRef.current = m;
     setMuted(m);
     setWelcome(shouldWelcome());
-    setGive(giveDismissed() ? "hidden" : "closed");
     try {
       setTouch(window.matchMedia("(pointer: coarse)").matches);
     } catch {}
@@ -1467,6 +1465,7 @@ export default function LightsMap() {
           rememberMine(data.pin);
           scoutAdded(s.pinId);
           track("add_house", { merged: data.merged ? "yes" : "no", from: fromBlock ? "block" : "map" });
+          markGiveReady();
           if (sessionRef.current === s) setDrop((d) => d && { ...d, status: "saved", merged: data.merged });
           pushVibes(s);
           return true;
@@ -1783,6 +1782,7 @@ export default function LightsMap() {
         applyCells(data.cells, { blocks: data.blocks });
         if (s.cell) rememberMyBlock(s.cell, data.block);
         track("light_block", { merged: data.merged ? "yes" : "no", hundred: data.block.r !== undefined ? "yes" : "no" });
+        markGiveReady();
         if (blockSessionRef.current === s) {
           setBlockDrop({ status: "saved", title: blockTitle(data.block), merged: data.merged, counted: data.counted });
         }
@@ -2161,6 +2161,7 @@ export default function LightsMap() {
       )}
 
       <div className="stack" inert={welcome || undefined}>
+        <GiveGift paused={welcome} hidden={banner || showTray} />
         <div className="credits">
           {creditsOpen && (
             <div id="credits-panel" className="credits-text glass">
@@ -2168,18 +2169,7 @@ export default function LightsMap() {
                 Created by <b>Ant.Cat</b>
               </a>
               <span className="credits-links">
-                <a href="/about">How it works</a> · <a href="/lights">Lights by city</a> ·{" "}
-                <button
-                  type="button"
-                  className="credits-give"
-                  onClick={() => {
-                    forgetGiveDismissed();
-                    setGive("open");
-                    setCreditsOpen(false);
-                  }}
-                >
-                  Give locally
-                </button>
+                <a href="/about">How it works</a> · <a href="/lights">Lights by city</a>
               </span>
               <span className="credits-map">
                 Map:{" "}
@@ -2220,17 +2210,6 @@ export default function LightsMap() {
               <span aria-hidden="true">📍</span> Lights near me
             </button>
           </div>
-        )}
-
-        {give !== "hidden" && !welcome && !hint && !banner && !drop && !blockDrop && mode === "idle" && (
-          <GiveCard
-            open={give === "open"}
-            onOpen={() => setGive("open")}
-            onDismiss={() => {
-              rememberGiveDismissed();
-              setGive("hidden");
-            }}
-          />
         )}
 
         {banner && (

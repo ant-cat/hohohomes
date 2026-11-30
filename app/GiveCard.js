@@ -1,33 +1,40 @@
 "use client";
 
+import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { track } from "../lib/analytics";
 
-// Each season's card can be closed for good, and comes back the next season.
-// A season runs from July to June, so Christmas 2026 and New Year 2027 share one key.
-function seasonKey() {
-  const d = new Date();
-  const y = d.getMonth() >= 6 ? d.getFullYear() : d.getFullYear() - 1;
-  return `hh:give:${y}`;
-}
+// The gift waits until someone has spent a little time on the map: their first house or block,
+// or two minutes with the welcome closed. Once it shows, it keeps showing on this device for the
+// season. A season runs from July to June, so Christmas 2026 and New Year 2027 share one key.
+const WAIT_MS = 2 * 60 * 1000;
+const READY_EVENT = "hh:give-ready";
 
-export function giveDismissed() {
+function season() {
+  const d = new Date();
+  return d.getMonth() >= 6 ? d.getFullYear() : d.getFullYear() - 1;
+}
+const readyKey = () => `hh:give:ready:${season()}`;
+const seenKey = () => `hh:give:seen:${season()}`;
+
+function get(key) {
   try {
-    return localStorage.getItem(seasonKey()) === "closed";
+    return localStorage.getItem(key) === "1";
   } catch {
     return false;
   }
 }
-
-export function rememberGiveDismissed() {
+function set(key) {
   try {
-    localStorage.setItem(seasonKey(), "closed");
+    localStorage.setItem(key, "1");
   } catch {}
 }
 
-export function forgetGiveDismissed() {
-  try {
-    localStorage.removeItem(seasonKey());
-  } catch {}
+// Call after someone lights their first house or block.
+export function markGiveReady() {
+  if (typeof window === "undefined") return;
+  set(readyKey());
+  window.dispatchEvent(new Event(READY_EVENT));
 }
 
 // National finders that lead to a local program. Each one checked by hand on Nov 30, 2026.
@@ -55,67 +62,144 @@ const WAYS = [
   },
 ];
 
-// A small card above the dock: light up your block, then brighten someone's Christmas.
-export default function GiveCard({ open, onOpen, onDismiss }) {
+// Same fixed bulbs as the welcome, so the two cards feel like a set.
+const BULBS = Array.from({ length: 11 }, (_, i) => ({
+  t: `${(1.6 + ((i * 7) % 5) * 0.25).toFixed(2)}s`,
+  d: `${-(((i * 37) % 23) / 10).toFixed(1)}s`,
+}));
+
+function GiveSheet({ onClose }) {
+  const cardRef = useRef(null);
+
+  useEffect(() => {
+    const back = document.activeElement;
+    cardRef.current && cardRef.current.focus();
+    const onKey = (e) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        onClose();
+      } else if (e.key === "Tab" && cardRef.current) {
+        const items = [...cardRef.current.querySelectorAll("a, button")];
+        if (!items.length) return;
+        const first = items[0];
+        const last = items[items.length - 1];
+        if (e.shiftKey && (document.activeElement === first || !cardRef.current.contains(document.activeElement))) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && (document.activeElement === last || !cardRef.current.contains(document.activeElement))) {
+          e.preventDefault();
+          first.focus();
+        }
+      }
+    };
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      back && back.focus && back.focus();
+    };
+  }, [onClose]);
+
   return (
-    <section className={`give glass${open ? " open" : ""}`} aria-label="Brighten your community">
-      <div className="give-head">
-        <span className="give-gift" aria-hidden="true">
+    <div className="welcome give-overlay" onClick={(e) => e.target === e.currentTarget && onClose()}>
+      <div
+        ref={cardRef}
+        tabIndex={-1}
+        className="welcome-card give-card"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="give-title"
+        aria-describedby="give-lead"
+      >
+        <div className="welcome-lights" aria-hidden="true">
+          {BULBS.map((b, i) => (
+            <i key={i} style={{ "--t": b.t, "--d": b.d }} />
+          ))}
+        </div>
+        <span className="give-card-gift" aria-hidden="true">
           🎁
         </span>
-        <span className="give-words">
-          <b>Brighten your community</b>
-          <span>Toy drives, Angel Trees and food banks near you</span>
-        </span>
-        {!open && (
-          <button
-            type="button"
-            className="give-more"
-            aria-expanded="false"
-            aria-controls="give-list"
-            onClick={() => {
-              track("give_open");
-              onOpen();
-            }}
-          >
-            Ways to help
-          </button>
-        )}
+        <h2 id="give-title">Brighten your community</h2>
+        <p id="give-lead" className="welcome-lead">
+          The lights are for everyone. Help a neighbor have a merry one too.
+        </p>
+        <ul className="give-list">
+          {WAYS.map((w, i) => (
+            <li key={w.id} style={{ "--i": i }}>
+              <a href={w.href} target="_blank" rel="noopener" onClick={() => track("give_link", { to: w.id })}>
+                <span className="e" aria-hidden="true">
+                  {w.e}
+                </span>
+                <span className="give-way">
+                  <b>{w.name}</b>
+                  <span>{w.what}</span>
+                </span>
+                <span className="give-go" aria-hidden="true">
+                  ↗
+                </span>
+              </a>
+            </li>
+          ))}
+        </ul>
+        <button type="button" className="welcome-go" onClick={onClose}>
+          Back to the lights
+        </button>
+        <p className="welcome-tip">Each link opens the charity's own site.</p>
+      </div>
+    </div>
+  );
+}
+
+// A round gift button that sits above the Santa hat. It pops in once the wait is over, glows and
+// wiggles until it's been opened once, then stays put quietly.
+export default function GiveGift({ paused, hidden }) {
+  const [ready, setReady] = useState(false);
+  const [fresh, setFresh] = useState(false); // shown this visit and never opened: glow and wiggle
+  const [open, setOpen] = useState(false);
+
+  useEffect(() => {
+    if (get(readyKey())) {
+      setReady(true);
+      setFresh(!get(seenKey()));
+    }
+    const onReady = () => {
+      setReady(true);
+      setFresh(!get(seenKey()));
+    };
+    window.addEventListener(READY_EVENT, onReady);
+    return () => window.removeEventListener(READY_EVENT, onReady);
+  }, []);
+
+  // Count time on the map only once the welcome is closed.
+  useEffect(() => {
+    if (ready || paused) return;
+    const t = setTimeout(markGiveReady, WAIT_MS);
+    return () => clearTimeout(t);
+  }, [ready, paused]);
+
+  const show = () => {
+    track("give_open", { fresh: fresh ? "yes" : "no" });
+    set(seenKey());
+    setFresh(false);
+    setOpen(true);
+  };
+
+  return (
+    <>
+      {ready && !hidden && (
         <button
           type="button"
-          className="give-x"
-          aria-label="Close"
-          onClick={() => {
-            track("give_dismiss", { open: open ? "yes" : "no" });
-            onDismiss();
-          }}
+          className={`give-btn${fresh ? " fresh" : ""}`}
+          onClick={show}
+          aria-label="Brighten your community: ways to help"
+          title="Ways to help"
         >
-          ✕
+          <span className="give-btn-gift" aria-hidden="true">
+            🎁
+          </span>
+          {fresh && <span className="give-dot" aria-hidden="true" />}
         </button>
-      </div>
-      {open && (
-        <>
-          <ul id="give-list" className="give-list">
-            {WAYS.map((w, i) => (
-              <li key={w.id} style={{ "--i": i }}>
-                <a href={w.href} target="_blank" rel="noopener" onClick={() => track("give_link", { to: w.id })}>
-                  <span className="e" aria-hidden="true">
-                    {w.e}
-                  </span>
-                  <span className="give-way">
-                    <b>{w.name}</b>
-                    <span>{w.what}</span>
-                  </span>
-                  <span className="give-go" aria-hidden="true">
-                    ↗
-                  </span>
-                </a>
-              </li>
-            ))}
-          </ul>
-          <p className="give-note">Each link opens the charity's own site.</p>
-        </>
       )}
-    </section>
+      {open && createPortal(<GiveSheet onClose={() => setOpen(false)} />, document.body)}
+    </>
   );
 }
