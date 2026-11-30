@@ -324,6 +324,24 @@ button { cursor: pointer; }
 @keyframes starglow { 0%, 100% { opacity: .75; transform: scale(1); } 56% { opacity: 1; transform: scale(1.15); } }
 .mode-picking .orb, .mode-adjusting .orb, .mode-picking .zone-label, .mode-adjusting .zone-label { pointer-events: none; }
 
+/* You are here: a blue dot (blue so it never reads as a light), a soft halo for how sure the phone
+   is, and a slow radar pulse. It drops in when the map lands on you. Taps pass through it to the map. */
+.you-here { position: relative; width: 22px; height: 22px; pointer-events: none; z-index: 5; }
+.you-here > span { position: absolute; left: 50%; top: 50%; border-radius: 50%; pointer-events: none; }
+.you-dot { width: 16px; height: 16px; margin: -8px 0 0 -8px; box-sizing: border-box;
+  background: radial-gradient(circle at 38% 35%, #9cc8ff 0 18%, #2f7dff 70%); border: 3px solid #fff;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, .35), 0 0 10px 2px rgba(60, 140, 255, .85); }
+.you-ring { width: 16px; height: 16px; margin: -8px 0 0 -8px; background: rgba(60, 140, 255, .55);
+  animation: youping 2.4s cubic-bezier(.2, .6, .35, 1) infinite; }
+@keyframes youping { 0% { transform: scale(1); opacity: .75; } 100% { transform: scale(4.2); opacity: 0; } }
+.you-halo { width: 0; height: 0; transform: translate(-50%, -50%); background: rgba(60, 140, 255, .13);
+  border: 1px solid rgba(120, 175, 255, .45); opacity: 0; transition: width .5s, height .5s, opacity .5s; }
+.you-here.arriving .you-dot { animation: youland .7s cubic-bezier(.2, .8, .3, 1.35) both; }
+.you-here.arriving .you-ring { animation: youbloom .9s ease-out both, youping 2.4s cubic-bezier(.2, .6, .35, 1) .9s infinite; }
+@keyframes youland { 0% { transform: translateY(-26px) scale(.4); opacity: 0; } 60% { transform: translateY(2px) scale(1.15); opacity: 1; }
+  100% { transform: none; opacity: 1; } }
+@keyframes youbloom { 0%, 45% { transform: scale(.6); opacity: 0; } 55% { opacity: .9; } 100% { transform: scale(6); opacity: 0; } }
+
 /* Hot Zone labels */
 .zone-label { border-radius: 999px; padding: 5px 10px; font-size: 12px; white-space: nowrap; color: var(--text);
   background: rgba(13, 18, 36, 0.62); border: 1px solid rgba(255, 201, 77, 0.35);
@@ -408,6 +426,8 @@ button { cursor: pointer; }
   .star-tonight, .pop-phase.tonight { animation: none; }
   .orb.star.tonight::after { animation: none; opacity: .6; transform: scale(1.2); }
   .orb.fading i { animation: none; opacity: 0; transition: opacity .3s; }
+  .you-ring, .you-here.arriving .you-dot, .you-here.arriving .you-ring { animation: none; }
+  .you-ring { opacity: .3; transform: scale(1.8); }
   .kind-display[aria-checked="true"] .kind-star, .name-row, .when-row { animation: none; }
   .disp-toggle .glint { display: none; }
   .lightup i { animation-duration: .6s; }
