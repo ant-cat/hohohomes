@@ -1,6 +1,8 @@
 import { SITE_URL, METROS, metroCounts, isIndexable, cityUrl } from "../lib/seo";
 
-export const revalidate = 1800;
+// Built on each fetch from the same counts cache as the city pages, so a city is listed exactly
+// when its page asks to be indexed.
+export const dynamic = "force-dynamic";
 
 // The map, the plain-language pages, and every city page with enough houses to be worth a visit.
 export default async function sitemap() {

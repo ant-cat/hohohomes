@@ -3,7 +3,6 @@ import JsonLd from "../../../JsonLd";
 import { metroBySlug } from "../../../../lib/metros";
 import {
   SITE_URL,
-  METROS,
   metroCounts,
   shouldNoindex,
   mapLink,
@@ -15,12 +14,11 @@ import {
   metroLabel,
 } from "../../../../lib/seo";
 
-export const revalidate = 1800;
-export const dynamicParams = false;
-
-export function generateStaticParams() {
-  return METROS.map((m) => ({ slug: m.slug }));
-}
+// Rendered on each visit from the shared counts cache (refreshed every 30 minutes), never from a
+// stored copy of the page. A stored copy made while a city was under INDEX_MIN kept telling the
+// next visitor, often Googlebot, "noindex" for hours after the sitemap had started listing it.
+// Unknown slugs still get a 404 from notFound() below.
+export const dynamic = "force-dynamic";
 
 export async function generateMetadata({ params }) {
   const m = metroBySlug((await params).slug);
