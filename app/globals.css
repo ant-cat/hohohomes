@@ -177,17 +177,22 @@ button { cursor: pointer; }
   color: var(--muted); margin: 0 2px 10px; }
 .tray-head button { border: 0; background: none; color: var(--gold); font-weight: 700; padding: 4px 6px; }
 .chips { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-/* Home or public display? */
-.kind { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; margin-bottom: 10px; border-radius: 16px;
+/* Home, public display or neighborhood? */
+.kind { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 4px; padding: 4px; margin-bottom: 10px; border-radius: 16px;
   background: rgba(255, 255, 255, .05); border: 1px solid var(--line); }
-.kind-opt { display: flex; align-items: center; justify-content: center; gap: 7px; min-height: 42px; border: 0;
-  border-radius: 12px; background: none; color: var(--muted); font-size: 14px; font-weight: 700;
+.kind-opt { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-height: 52px;
+  border: 0; padding: 5px 2px; border-radius: 12px; background: none; color: var(--muted); font-size: 13px; font-weight: 700;
+  line-height: 1.15; text-align: center;
   transition: background .18s, color .18s, box-shadow .18s; }
 .kind-opt .e { font-size: 18px; line-height: 1; }
 .kind-opt[aria-checked="true"] { background: rgba(255, 255, 255, .1); color: var(--text); }
 .kind-display[aria-checked="true"] { background: var(--gold-soft); color: var(--gold);
   box-shadow: inset 0 0 0 1px rgba(255, 201, 77, .6), 0 0 16px rgba(255, 201, 77, .2); }
 .kind-display[aria-checked="true"] .kind-star { animation: starpop .45s cubic-bezier(.2, .9, .3, 1.4); }
+.kind-hood[aria-checked="true"] { background: rgba(255, 178, 63, .12); color: #ffd98a;
+  box-shadow: inset 0 0 0 1px rgba(255, 178, 63, .55), 0 0 18px rgba(255, 178, 63, .22); }
+.kind-hood[aria-checked="true"] .kind-houses { animation: hoodpop .5s cubic-bezier(.2, .9, .3, 1.4); }
+@keyframes hoodpop { 0% { transform: scale(.5) translateY(4px); } 65% { transform: scale(1.2) translateY(-2px); } 100% { transform: none; } }
 @keyframes starpop { 0% { transform: scale(.4) rotate(-40deg); } 70% { transform: scale(1.25) rotate(8deg); } 100% { transform: none; } }
 .kind-opt:focus-visible, .name-row input:focus-visible, .name-row button:focus-visible { outline: 2px solid rgba(243, 234, 216, .8); outline-offset: 2px; }
 .name-row { display: flex; gap: 6px; animation: up .22s ease-out; }
@@ -556,4 +561,32 @@ button { cursor: pointer; }
 .hat-foot .hat-links a:hover { text-decoration-color: var(--gold); }
 @media (prefers-reduced-motion: reduce) {
   .credits-btn.fresh, .credits-btn.fresh .hat, .give-dot, .give-card-gift, .give-list li { animation: none; }
+}
+
+/* Lit neighborhoods: a name floating over the glow, under a little string of lights */
+.hood-label { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; gap: 1px;
+  padding: 0; border: 0; background: none; cursor: pointer; }
+.hood-label b { max-width: 170px; padding: 3px 10px 4px; border-radius: 999px; overflow: hidden; white-space: nowrap;
+  text-overflow: ellipsis; font: 600 13px/1.2 "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+  color: #fff3d6; background: rgba(40, 26, 6, .62); border: 1px solid rgba(255, 201, 77, .45);
+  box-shadow: 0 0 18px rgba(255, 178, 63, .35); text-shadow: 0 0 10px rgba(255, 201, 77, .5);
+  backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+.hood-lights { display: flex; gap: 7px; height: 8px; align-items: center; }
+.hood-lights i { width: 5px; height: 5px; border-radius: 50%; background: #ffc94d; box-shadow: 0 0 6px 1px currentColor;
+  color: #ffc94d; animation: hoodbulb 1.6s ease-in-out infinite; }
+.hood-lights i:nth-child(2) { background: #ff5a5f; color: #ff5a5f; animation-delay: -.4s; }
+.hood-lights i:nth-child(3) { background: #5fe39a; color: #5fe39a; animation-delay: -.8s; transform: translateY(2px); }
+.hood-lights i:nth-child(4) { background: #7cc4ff; color: #7cc4ff; animation-delay: -1.2s; }
+.hood-lights i:nth-child(1), .hood-lights i:nth-child(5) { transform: translateY(-1px); }
+.hood-lights i:nth-child(5) { background: #ff8fc7; color: #ff8fc7; animation-delay: -.2s; }
+@keyframes hoodbulb { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
+.hood-label.pending b { font: 700 12px/1.2 ui-rounded, system-ui, sans-serif; color: #dfe4ff; background: rgba(13, 18, 36, .66);
+  border: 1px dashed rgba(185, 196, 255, .5); box-shadow: none; text-shadow: none; }
+.hood-label.pending .hood-lights i { background: #b9c4ff; color: #b9c4ff; opacity: .5; animation: none; }
+.hood-label:focus-visible b { outline: 2px solid rgba(243, 234, 216, .8); outline-offset: 2px; }
+.hood-see { display: block; width: 100%; margin-top: 10px; }
+.pop-hood .pop-pending .hood-see { margin-top: 8px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .hood-lights i, .kind-hood[aria-checked="true"] .kind-houses { animation: none; }
 }
