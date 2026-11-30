@@ -74,6 +74,8 @@ button { cursor: pointer; }
 @media (max-width: 345px) {
   .bar-icons { gap: 2px; }
   .icon-btn { width: 33px; }
+  .count { font-size: 11px; }
+  .count-star { font-size: 10px; }
 }
 
 /* Snow, only inside the header card */
