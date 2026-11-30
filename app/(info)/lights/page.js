@@ -1,7 +1,7 @@
 import JsonLd from "../../JsonLd";
 import { SITE_URL, METROS, metroCounts, isIndexable, cityUrl, stateName, breadcrumbs } from "../../../lib/seo";
 
-export const revalidate = 1800;
+export const dynamic = "force-dynamic";
 
 const title = "Christmas lights by city · HoHoHomes";
 const description =
