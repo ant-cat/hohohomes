@@ -98,16 +98,9 @@ button { cursor: pointer; }
 .credits-btn:hover, .credits-btn[aria-expanded="true"] { opacity: 1; }
 .credits-btn:active { transform: translateY(1px); }
 .credits-btn:focus-visible { outline: 2px solid rgba(243, 234, 216, .8); outline-offset: 2px; }
-.credits-text { display: flex; flex-direction: column; gap: 3px; border-radius: 16px; padding: 8px 12px; font-size: 11px;
-  color: var(--muted); line-height: 1.4; animation: fade .2s ease-out; }
-.credits-text a { color: var(--muted); text-decoration: none; }
-.credits-text a:hover { color: var(--text); }
-.credits-text .credits-links { font-size: 12px; }
-.credits-text .credits-links a { color: var(--text); }
 .noscript { position: fixed; inset: auto 16px 16px; z-index: 50; padding: 16px; border-radius: 16px; background: var(--glass-strong); }
 .noscript a { color: var(--gold); }
 .byline { font-size: 13px; letter-spacing: .2px; color: var(--text); }
-.credits-text .byline b { font-weight: 700; color: var(--gold); }
 
 /* The bottom dock: pick a spot on top, act on the bottom, all under one thumb */
 .dock { position: relative; display: flex; flex-direction: column; gap: 8px; border-radius: 24px; padding: 14px 8px 8px;
@@ -519,19 +512,14 @@ button { cursor: pointer; }
 @keyframes pin-bob { 0%, 100% { transform: translateY(0); } 40% { transform: translateY(-4px); } 60% { transform: translateY(0); } 75% { transform: translateY(-2px); } }
 @media (prefers-reduced-motion: reduce) { .loc-help, .loc-pin { animation: none; } }
 
-/* "Brighten your community": a gift above the Santa hat, after a little time on the map */
-.give-btn { align-self: flex-end; position: relative; width: 40px; height: 40px; flex: none; border-radius: 50%; padding: 0;
-  display: grid; place-items: center; border: 1px solid rgba(255, 214, 140, .22); background: rgba(13, 18, 36, .6);
-  backdrop-filter: var(--blur); -webkit-backdrop-filter: var(--blur); box-shadow: 0 4px 14px rgba(0, 0, 0, .35);
-  animation: give-in .5s cubic-bezier(.2, .9, .3, 1.4); }
-.give-btn:active { transform: translateY(1px); }
-.give-btn:focus-visible { outline: 2px solid rgba(243, 234, 216, .8); outline-offset: 2px; }
-.give-btn-gift { font-size: 20px; line-height: 1; display: inline-block; transform-origin: 50% 85%; }
-.give-btn.fresh { border-color: rgba(255, 201, 77, .55); animation: give-in .5s cubic-bezier(.2, .9, .3, 1.4), give-glow 2.4s ease-in-out .5s infinite; }
-.give-btn.fresh .give-btn-gift { animation: give-wiggle 3.6s ease-in-out .8s infinite; }
-.give-dot { position: absolute; top: 2px; right: 2px; width: 9px; height: 9px; border-radius: 50%; background: var(--gold);
-  box-shadow: 0 0 8px 2px rgba(255, 201, 77, .7); }
-@keyframes give-in { from { transform: scale(.3) rotate(-25deg); opacity: 0; } to { transform: none; opacity: 1; } }
+/* "Brighten your community": the Santa hat glows and wiggles once someone has zoomed in on an area */
+.credits-btn { position: relative; }
+.credits-btn .hat { transform-origin: 40% 90%; }
+.credits-btn.fresh { opacity: 1; border-color: rgba(255, 201, 77, .55); animation: give-glow 2.4s ease-in-out infinite; }
+.credits-btn.fresh .hat { animation: give-wiggle 3.6s ease-in-out .6s infinite; }
+.give-dot { position: absolute; top: 1px; right: 1px; width: 9px; height: 9px; border-radius: 50%; background: var(--gold);
+  box-shadow: 0 0 8px 2px rgba(255, 201, 77, .7); animation: give-in .4s cubic-bezier(.2, .9, .3, 1.4); }
+@keyframes give-in { from { transform: scale(0); opacity: 0; } to { transform: none; opacity: 1; } }
 @keyframes give-glow { 0%, 100% { box-shadow: 0 4px 14px rgba(0, 0, 0, .35), 0 0 0 0 rgba(255, 201, 77, 0); }
   50% { box-shadow: 0 4px 14px rgba(0, 0, 0, .35), 0 0 16px 3px rgba(255, 201, 77, .35); } }
 @keyframes give-wiggle { 0%, 78%, 100% { transform: rotate(0) scale(1); } 83% { transform: rotate(-14deg) scale(1.12); }
@@ -555,6 +543,17 @@ button { cursor: pointer; }
 .give-way b { font-weight: 700; font-size: 15px; }
 .give-way span { color: var(--muted); font-size: 12.5px; }
 .give-go { flex: none; color: var(--gold); font-weight: 700; }
+.give-note { margin: 12px 0 0; font-size: 11px; color: rgba(169, 176, 198, .7); }
+/* The old Santa hat info, quiet at the bottom of the card */
+.hat-foot { margin: 18px -28px -26px; padding: 14px 20px 16px; border-top: 1px solid rgba(255, 255, 255, .07);
+  background: rgba(0, 0, 0, .16); display: flex; flex-direction: column; gap: 4px; font-size: 11px; line-height: 1.45;
+  color: var(--muted); border-radius: 0 0 22px 22px; }
+.hat-foot a { color: var(--muted); text-decoration: none; }
+.hat-foot a:hover { color: var(--text); }
+.hat-foot .byline { font-size: 13px; color: var(--text); }
+.hat-foot .byline b { font-weight: 700; color: var(--gold); }
+.hat-links { font-size: 12px; }
+.hat-links a { color: var(--text); }
 @media (prefers-reduced-motion: reduce) {
-  .give-btn, .give-btn.fresh, .give-btn.fresh .give-btn-gift, .give-card-gift, .give-list li { animation: none; }
+  .credits-btn.fresh, .credits-btn.fresh .hat, .give-dot, .give-card-gift, .give-list li { animation: none; }
 }
