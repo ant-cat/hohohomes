@@ -13,6 +13,7 @@ import Welcome, { shouldWelcome, rememberWelcomed } from "./Welcome";
 import { track } from "../lib/analytics";
 import { rememberMine, dropMine, myCells, reconcileMine, withMine } from "./mine";
 import { locate, locateTrouble } from "./locate";
+import { createYouAreHere } from "./youAreHere";
 import { blockGlow, blockTitle, midpoint, sameStreet, metersToLine, MERGE_METERS } from "../lib/blocks";
 import { findStreet, nearbyAddresses, hundredFrom } from "./street";
 import { blockNode } from "./blockCard";
@@ -276,6 +277,7 @@ export default function LightsMap() {
   const blockSessionRef = useRef(null); // your last block tap: token, for Undo
   const fromBlockRef = useRef(null); // picking a house from a lit block's card
   const openBlockRef = useRef(() => {});
+  const youRef = useRef(null); // the blue "you are here" dot
 
   const [count, setCount] = useState(null);
   const [shows, setShows] = useState(0); // how many Showstoppers
@@ -1040,6 +1042,7 @@ export default function LightsMap() {
       map.on("zoomstart", unhint);
       map.on("click", () => setHint(false));
       mapRef.current = map;
+      youRef.current = createYouAreHere(maplibregl, map);
       map.on("error", (e) => console.error("map error", e && e.error));
 
       map.on("load", () => {
@@ -1291,6 +1294,8 @@ export default function LightsMap() {
       clearInterval(blockChaseRef.current);
       orbsRef.current.clear();
       zonesRef.current.clear();
+      if (youRef.current) youRef.current.destroy();
+      youRef.current = null;
       if (map) map.remove();
       mapRef.current = null;
     };
@@ -1827,6 +1832,7 @@ export default function LightsMap() {
       { enableHighAccuracy: true, timeout: 10000, maximumAge: 3000 },
       (pos) => {
         const { latitude: lat, longitude: lng, accuracy } = pos.coords;
+        if (youRef.current) youRef.current.show(pos);
         setMode("idle");
         setFinding("");
         if (!inUSA(lat, lng)) return startPicking("HoHoHomes covers the US for now. Tap the map where the lights are.");
@@ -1914,6 +1920,7 @@ export default function LightsMap() {
       { enableHighAccuracy: false, timeout: 10000, maximumAge: 60000 },
       (pos) => {
         const { latitude: lat, longitude: lng } = pos.coords;
+        if (youRef.current) youRef.current.show(pos);
         mapRef.current && mapRef.current.flyTo({ center: [lng, lat], zoom: 14.5, speed: 1.6 });
       },
       (err) => explainLocate(err, "near")
