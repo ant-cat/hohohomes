@@ -36,7 +36,7 @@ const FAQ = [
   ],
   [
     "Can I add a farm, park or business light show?",
-    "Yes. After you add it, pick \"Public display\" and give it a name, like Sunny Acres Farm. Public displays get a gold star on the map and their own ⭐ filter. Homes never get a name. A display's name stays hidden until a second person confirms it, by tapping \"I see this display too\" or adding it themselves, so nobody can put a name on a neighbor's house.",
+    "Yes. After you add it, pick \"Public display\" and give it a name, like Sunny Acres Farm. Public displays get a gold star on the map and their own ⭐ filter. It shows on the map right away. Homes never get a name, so please only name a place that welcomes visitors.",
   ],
   [
     "Where does HoHoHomes work?",
