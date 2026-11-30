@@ -51,3 +51,21 @@
 .info-main .admin-error { margin: 8px 0 0; color: #ff8a8a; font-size: 15px; }
 .info-main .admin-note { margin: 14px 0 6px; color: var(--muted); font-size: 14px; }
 .admin-forget { background: none; border: 0; padding: 8px 0; color: var(--muted); text-decoration: underline; font-size: 14px; }
+
+/* Removal requests on /admin */
+.admin-head { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
+.info-main .admin-head h2, .info-main .admin-h2 { margin: 0; font-size: 20px; color: var(--text); }
+.info-main .admin-h2 { margin-top: 28px; }
+.admin-count { min-width: 24px; padding: 1px 8px; border-radius: 999px; text-align: center; font-size: 13px; font-weight: 800;
+  color: #2a1a00; background: var(--gold); animation: admincount 1.6s ease-in-out 2; }
+@keyframes admincount { 50% { box-shadow: 0 0 0 6px rgba(255, 201, 77, .2); } }
+.admin-req-top b { display: block; color: var(--text); font-size: 17px; }
+.admin-req-top small { color: var(--muted); }
+.info-main .admin-reason { margin: 6px 0 0; font-style: italic; font-size: 15px; color: var(--text); }
+.info-main .admin-view { margin: 6px 0 0; font-size: 14px; color: var(--muted); }
+.admin-req-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 10px; }
+.admin-keep, .admin-remove { min-height: 44px; min-width: 92px; padding: 8px 14px; border-radius: 12px; font-size: 15px; font-weight: 700; }
+.admin-keep { color: var(--text); background: rgba(255, 255, 255, .06); border: 1px solid var(--glass-line); }
+.admin-remove { color: #ff8a8a; background: rgba(232, 57, 74, .12); border: 1px solid rgba(232, 57, 74, .45); }
+.admin-keep:disabled, .admin-remove:disabled { opacity: .55; }
+@media (prefers-reduced-motion: reduce) { .admin-count { animation: none; } }

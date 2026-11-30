@@ -17,8 +17,7 @@ export default function Admin() {
   }));
   return (
     <>
-      <h1>Load display stars</h1>
-      <p className="info-lead">Put a known list of public light displays on the map. Loading a list twice refreshes the same stars instead of adding more.</p>
+      <h1>Admin</h1>
       <AdminLoad sets={sets} />
     </>
   );

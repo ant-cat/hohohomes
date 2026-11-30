@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+import AdminRemovals from "./AdminRemovals";
 
 // The same place the map keeps the key for admin mode (/?admin=…), so unlocking either one
 // unlocks both on this device, and "Forget the key" turns both off.
@@ -32,13 +33,15 @@ export default function AdminLoad({ sets }) {
     } catch {}
   }, []);
 
-  const forget = (message = "") => {
+  const forget = useCallback((message = "") => {
     remember("");
     setKey("");
     setTyped("");
     setResults({});
     setError(message);
-  };
+  }, []);
+
+  const badKey = useCallback(() => forget("That admin key didn't work anymore. Enter it again."), [forget]);
 
   async function unlock(e) {
     e.preventDefault();
@@ -119,6 +122,10 @@ export default function AdminLoad({ sets }) {
   }
 
   return (
+    <>
+    <AdminRemovals adminKey={key} onBadKey={badKey} />
+    <h2 className="admin-h2">Load display stars</h2>
+    <p className="info-lead">Put a known list of public light displays on the map. Loading a list twice refreshes the same stars instead of adding more.</p>
     <div className="admin-card">
       <ul className="admin-sets">
         {sets.map((set) => {
@@ -150,5 +157,6 @@ export default function AdminLoad({ sets }) {
         Forget the key on this device
       </button>
     </div>
+    </>
   );
 }
