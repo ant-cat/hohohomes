@@ -361,6 +361,8 @@ export default function LightsMap() {
   const [blockDrop, setBlockDrop] = useState(null); // { status, title, merged, counted } after lighting a block
   const [finding, setFinding] = useState(""); // "" | "you" | "street": what "I see lights here" is waiting on
   const [hoodDrop, setHoodDrop] = useState(null); // { status, name, saving } after tagging a neighborhood
+  const [looking, setLooking] = useState(false); // the address box is being looked up
+  const [typedOnce, setTypedOnce] = useState(false); // the big button has switched to the address once
 
   // Keep the bottom dock above the on-screen keyboard while typing an address.
   useEffect(() => {
@@ -2302,7 +2304,8 @@ export default function LightsMap() {
       primeAudio();
       setHint(false);
       const q = query.trim();
-      if (!q) return;
+      if (!q || looking) return;
+      setLooking(true);
       const c = mapRef.current ? mapRef.current.getCenter() : { lng: USA_CENTER[0], lat: USA_CENTER[1] };
       const near = { lat: c.lat.toFixed(3), lng: c.lng.toFixed(3) };
       try {
@@ -2321,9 +2324,11 @@ export default function LightsMap() {
         dropAt({ lng, lat });
       } catch {
         say("Address search isn't working right now. Tap the map instead.");
+      } finally {
+        setLooking(false);
       }
     },
-    [query, dropAt, say]
+    [query, looking, dropAt, say]
   );
 
   // The 🤩 and ⭐ buttons: tap one to filter, tap it again to see everything.
@@ -2412,6 +2417,9 @@ export default function LightsMap() {
   const banner = mode === "picking" || mode === "adjusting";
   const showTray = drop && trayOpen && mode !== "adjusting";
   const showDock = !showTray && !banner;
+  const typed = query.trim() !== "";
+  // Once the button has turned into "Add lights at this address", turning back gets the same pop.
+  const wasTyped = typedOnce || typed;
 
   return (
     <main className={`app mode-${mode}`}>
@@ -2823,7 +2831,7 @@ export default function LightsMap() {
                 <i key={i} style={{ "--d": d }} />
               ))}
             </div>
-            <form className="search" role="search" onSubmit={search}>
+            <form id="add-by-address" className="search" role="search" onSubmit={search}>
               <svg className="search-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
                 <circle cx="11" cy="11" r="6.5" />
                 <path d="M16 16l4.5 4.5" />
@@ -2835,7 +2843,10 @@ export default function LightsMap() {
                 autoComplete="street-address"
                 placeholder="Add by address"
                 value={query}
-                onChange={(e) => setQuery(e.target.value)}
+                onChange={(e) => {
+                  setQuery(e.target.value);
+                  if (e.target.value.trim()) setTypedOnce(true);
+                }}
                 aria-label="Add a house by address"
               />
               <button
@@ -2859,7 +2870,23 @@ export default function LightsMap() {
                   <path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3" />
                 </svg>
               </button>
-              <button type="button" className="primary" onClick={iSeeLights} disabled={Boolean(finding) || mode === "locating"}>
+              {/* With an address typed, the big button adds it there; "I see lights here" (the one
+                  path that asks for your location) comes back once the box is empty. */}
+              {typed ? (
+                <button key="addr" type="submit" form="add-by-address" className="primary addr swap" disabled={looking}>
+                  {looking ? (
+                    "Finding the address…"
+                  ) : (
+                    <>
+                      <span className="tree" aria-hidden="true">
+                        🏠
+                      </span>
+                      Add lights at this address
+                    </>
+                  )}
+                </button>
+              ) : (
+              <button key="here" type="button" className={`primary${wasTyped ? " swap" : ""}`} onClick={iSeeLights} disabled={Boolean(finding) || mode === "locating"}>
                 {finding === "street" ? (
                   "Finding the street…"
                 ) : finding || mode === "locating" ? (
@@ -2873,6 +2900,7 @@ export default function LightsMap() {
                   </>
                 )}
               </button>
+              )}
             </div>
           </div>
         )}
