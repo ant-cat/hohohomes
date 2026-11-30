@@ -158,11 +158,12 @@ function GiveSheet({ onClose }) {
             Data from{" "}
             <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">
               OpenStreetMap
+            </a>{" "}
+            ·{" "}
+            <a className="hat-by" href="https://ant.cat/writing/2026-11-21-hohohomes" target="_blank" rel="noopener">
+              Created by Ant.Cat
             </a>
           </span>
-          <a className="hat-by" href="https://ant.cat/writing/2026-11-21-hohohomes" target="_blank" rel="noopener">
-            Created by Ant.Cat
-          </a>
         </footer>
       </div>
     </div>

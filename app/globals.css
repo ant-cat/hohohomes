@@ -414,6 +414,27 @@ button { cursor: pointer; }
 .pop-title.block { font-weight: 800; text-shadow: 0 0 12px rgba(255, 201, 77, .45); }
 .block-pin { display: block; width: 100%; margin-top: 12px; }
 .pop-dir { display: inline-block; margin-top: 10px; color: var(--gold); font-weight: 700; text-decoration: none; }
+.pop-foot { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+/* "Your home?": quiet until tapped, then a small form slides in under the card. */
+.pop-ask { margin-top: 10px; padding: 0; border: 0; background: none; color: var(--muted); font-size: 12px;
+  text-decoration: underline; text-decoration-color: rgba(169, 176, 198, .4); text-underline-offset: 3px; cursor: pointer; }
+.pop-ask:hover { color: var(--text); }
+.pop-ask.done { text-decoration: none; cursor: default; }
+.ask-box { margin-top: 10px; padding: 10px; border-radius: 12px; background: rgba(255, 255, 255, .05);
+  border: 1px solid var(--line); animation: askin .28s cubic-bezier(.2, .9, .3, 1.2); }
+.ask-text { font-size: 12.5px; line-height: 1.4; color: #e9e2d2; }
+.ask-note { display: block; width: 100%; margin-top: 8px; padding: 8px 10px; border-radius: 10px; resize: none;
+  font: inherit; font-size: 13px; color: var(--text); background: rgba(0, 0, 0, .25); border: 1px solid var(--line); }
+.ask-note:focus { outline: 2px solid rgba(255, 201, 77, .5); outline-offset: 0; }
+.ask-row { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px; }
+.ask-cancel { padding: 8px 10px; border: 0; background: none; color: var(--muted); font-size: 13px; }
+.ask-send { padding: 8px 12px; border-radius: 10px; font-size: 13px; font-weight: 700; color: var(--text);
+  background: rgba(255, 255, 255, .1); border: 1px solid rgba(255, 255, 255, .18); }
+.ask-send:disabled, .ask-cancel:disabled { opacity: .6; }
+.ask-box.sent { text-align: center; }
+.ask-thanks { font-size: 13px; font-weight: 700; color: var(--gold); animation: pop .5s ease-out; }
+@keyframes askin { from { opacity: 0; transform: translateY(-6px) scale(.97); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .ask-box, .ask-thanks { animation: none; } }
 
 .maperror { position: absolute; top: 50%; left: 24px; right: 24px; transform: translateY(-50%); z-index: 4;
   text-align: center; color: var(--muted); font-size: 15px; }

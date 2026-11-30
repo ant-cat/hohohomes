@@ -7,6 +7,7 @@ const WOW_WINDOW = 12 * 60 * 60 * 1000;
 const DISP_KEY = (id) => `hh:disp:${id}`;
 const DISP_WINDOW = 14 * 24 * 60 * 60 * 1000;
 const MINE_WINDOW = 6 * 60 * 60 * 1000;
+const ASKED_KEY = (id) => `hh:rm:${id}`;
 
 function short(ms) {
   const m = Math.max(0, Math.round(ms / 60000));
@@ -87,7 +88,7 @@ function div(cls, text) {
 }
 
 // The card shown when someone taps a house.
-export function popupNode(pin, { onLit, onWow, onSeeDisplay, onRemove }) {
+export function popupNode(pin, { onLit, onWow, onSeeDisplay, onRemove, onAskRemove }) {
   const el = div("pop");
 
   // Only ever celebrate upward: Showstoppers get a badge, every other house is simply "Lights!".
@@ -217,7 +218,11 @@ export function popupNode(pin, { onLit, onWow, onSeeDisplay, onRemove }) {
   a.target = "_blank";
   a.rel = "noopener noreferrer";
   a.textContent = "Directions →";
-  el.appendChild(a);
+  // Directions on the left, a quiet "Your home?" on the right, so the card stays the same height.
+  const foot = div("pop-foot");
+  foot.appendChild(a);
+  if (onAskRemove && !onRemove) askRemoval(pin, foot, el, onAskRemove);
+  el.appendChild(foot);
 
   // Only shown to the owner in admin mode.
   if (onRemove) {
@@ -237,4 +242,88 @@ export function popupNode(pin, { onLit, onWow, onSeeDisplay, onRemove }) {
     el.appendChild(rm);
   }
   return el;
+}
+
+function askedToRemove(id) {
+  try {
+    return Boolean(localStorage.getItem(ASKED_KEY(id)));
+  } catch {
+    return false;
+  }
+}
+
+function rememberAsked(id) {
+  try {
+    localStorage.setItem(ASKED_KEY(id), String(Date.now()));
+  } catch {}
+}
+
+// "Your home?" opens a small form under the card: an optional note and Send. Nothing about the
+// person is asked for. The owner sees the request on /admin and takes the house off from there.
+function askRemoval(pin, foot, card, onAskRemove) {
+  const home = !isDisplay(pin);
+  if (askedToRemove(pin.id)) {
+    foot.appendChild(div("pop-ask done", "Removal requested"));
+    return;
+  }
+  const open = document.createElement("button");
+  open.type = "button";
+  open.className = "pop-ask";
+  open.textContent = home ? "Your home?" : "Your place?";
+  open.setAttribute("aria-expanded", "false");
+  foot.appendChild(open);
+
+  open.addEventListener("click", () => {
+    if (card.querySelector(".ask-box")) return;
+    open.setAttribute("aria-expanded", "true");
+    open.hidden = true;
+    const box = div("ask-box");
+    box.appendChild(
+      div("ask-text", home ? "Rather not have your home on the map? Ask and we'll take it off." : "Rather not have this place on the map? Ask and we'll take it off.")
+    );
+    const note = document.createElement("textarea");
+    note.className = "ask-note";
+    note.rows = 2;
+    note.maxLength = 240;
+    note.placeholder = "Anything we should know? (optional)";
+    note.setAttribute("aria-label", "Anything we should know? (optional)");
+    box.appendChild(note);
+    const row = div("ask-row");
+    const cancel = document.createElement("button");
+    cancel.type = "button";
+    cancel.className = "ask-cancel";
+    cancel.textContent = "Never mind";
+    const send = document.createElement("button");
+    send.type = "button";
+    send.className = "ask-send";
+    send.textContent = "Ask to remove";
+    row.appendChild(cancel);
+    row.appendChild(send);
+    box.appendChild(row);
+    card.appendChild(box);
+    note.focus({ preventScroll: true });
+
+    cancel.addEventListener("click", () => {
+      box.remove();
+      open.hidden = false;
+      open.setAttribute("aria-expanded", "false");
+    });
+    send.addEventListener("click", () => {
+      send.disabled = true;
+      cancel.disabled = true;
+      send.textContent = "Sending…";
+      onAskRemove(pin.id, note.value)
+        .then(() => {
+          rememberAsked(pin.id);
+          box.replaceChildren(div("ask-thanks", "✨ Got it. We'll take a look soon."));
+          box.classList.add("sent");
+          open.replaceWith(div("pop-ask done", "Removal requested"));
+        })
+        .catch(() => {
+          send.disabled = false;
+          cancel.disabled = false;
+          send.textContent = "Ask to remove";
+        });
+    });
+  });
 }

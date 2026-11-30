@@ -868,6 +868,20 @@ export default function LightsMap() {
     [applyCells, say]
   );
 
+  // "Your home?" on a house card: send a removal request for the owner to look at on /admin.
+  const askRemoval = useCallback(
+    async (id, reason) => {
+      try {
+        await api("POST", "/api/removals", { cell: pinCell(id), id, reason });
+        track("removal_request");
+      } catch (err) {
+        say(err.message);
+        throw err;
+      }
+    },
+    [say]
+  );
+
   const openPopup = useCallback(
     (id) => {
       const map = mapRef.current;
@@ -883,6 +897,7 @@ export default function LightsMap() {
             onWow: voteWow,
             onSeeDisplay: seeDisplay,
             onRemove: adminKeyRef.current ? removeHouse : null,
+            onAskRemove: askRemoval,
           })
         )
         .addTo(map);
@@ -898,7 +913,7 @@ export default function LightsMap() {
       const dx = rect.left < 10 ? rect.left - 10 : rect.right > w - 10 ? rect.right - (w - 10) : 0;
       if (y < minY || dx) map.panBy([dx, Math.min(0, y - minY)], { duration: 350 });
     },
-    [confirmLit, voteWow, seeDisplay, removeHouse]
+    [confirmLit, voteWow, seeDisplay, removeHouse, askRemoval]
   );
   openPopupRef.current = openPopup;
 
