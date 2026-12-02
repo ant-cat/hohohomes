@@ -617,3 +617,25 @@ button { cursor: pointer; }
 @keyframes swap-in { from { transform: scale(.94); opacity: .4; } to { transform: scale(1); opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .primary.swap { animation: none; } }
 .primary.addr { font-size: clamp(14px, 4vw, 17px); padding: 0 12px; line-height: 1.15; text-align: center; text-wrap: balance; }
+
+/* Launch day: a small pill under the top bar that links to Product Hunt */
+.ph-row { display: flex; justify-content: center; margin-top: 8px; }
+.ph-pill { pointer-events: auto; position: relative; overflow: hidden; display: inline-flex; align-items: center; gap: 8px;
+  padding: 5px 12px 5px 5px; border-radius: 999px; font-size: 13px; color: #f3e9cf; text-decoration: none;
+  border-color: rgba(255, 201, 77, .35); animation: phin .5s cubic-bezier(.2, .9, .3, 1.25) .4s both; }
+.ph-pill b { color: var(--gold); font-weight: 700; }
+.ph-mark { width: 22px; height: 22px; flex: none; border-radius: 50%; display: grid; place-items: center;
+  background: #ff6154; color: #fff; font: 800 12px/1 system-ui, sans-serif; animation: phglow 2.8s ease-in-out 1s infinite; }
+.ph-spark { font-size: 12px; display: inline-block; animation: twinkle-soft 2.4s ease-in-out infinite; }
+.ph-pill::after { content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(105deg, transparent 35%, rgba(255, 236, 200, .22) 50%, transparent 65%);
+  transform: translateX(-120%); animation: phshine 5s ease-in-out 1.2s infinite; }
+.ph-pill:active { transform: translateY(1px); }
+.ph-pill:focus-visible { outline: 2px solid rgba(243, 234, 216, .8); outline-offset: 2px; }
+@keyframes phin { from { opacity: 0; transform: translateY(-10px) scale(.92); } to { opacity: 1; transform: none; } }
+@keyframes phglow { 0%, 100% { box-shadow: 0 0 0 0 rgba(255, 97, 84, .55); } 60% { box-shadow: 0 0 0 7px rgba(255, 97, 84, 0); } }
+@keyframes phshine { 0%, 55% { transform: translateX(-120%); } 85%, 100% { transform: translateX(120%); } }
+@media (prefers-reduced-motion: reduce) {
+  .ph-pill, .ph-mark, .ph-spark, .ph-pill::after { animation: none; }
+  .ph-pill::after { display: none; }
+}

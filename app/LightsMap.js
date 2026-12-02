@@ -11,6 +11,7 @@ import { primeAudio, chime, haptic, lightUp } from "./fx";
 import { popupNode, isFresh, rememberConfirmed, rememberVoted, rememberMyDisplay, forgetMyDisplay } from "./popup";
 import Welcome, { shouldWelcome, rememberWelcomed } from "./Welcome";
 import SantaHat, { markGiveReady } from "./GiveCard";
+import LaunchPill from "./LaunchPill";
 import { track } from "../lib/analytics";
 import { rememberMine, dropMine, myCells, reconcileMine, withMine } from "./mine";
 import { locate, locateTrouble } from "./locate";
@@ -2497,6 +2498,7 @@ export default function LightsMap() {
             <ScoutBadges />
           </div>
         </div>
+        <LaunchPill hidden={!!toast || !!locHelp} />
       </div>
 
       {toast && !locHelp && (

@@ -69,3 +69,16 @@
 .admin-remove { color: #ff8a8a; background: rgba(232, 57, 74, .12); border: 1px solid rgba(232, 57, 74, .45); }
 .admin-keep:disabled, .admin-remove:disabled { opacity: .55; }
 @media (prefers-reduced-motion: reduce) { .admin-count { animation: none; } }
+
+/* Product Hunt card on How it works: Product Hunt's embed card, in the site's night palette */
+.ph-card { margin: 28px 0 8px; padding: 18px; border-radius: 18px; border: 1px solid var(--glass-line);
+  background: linear-gradient(160deg, rgba(255, 201, 77, .07), rgba(255, 255, 255, .02)); }
+.ph-card-top { display: flex; align-items: center; gap: 14px; }
+.ph-card-top img { width: 56px; height: 56px; flex: none; border-radius: 12px; object-fit: cover;
+  box-shadow: 0 0 0 1px rgba(255, 214, 140, .2), 0 0 18px rgba(255, 201, 77, .18); }
+.ph-card-top div { min-width: 0; }
+.info-main .ph-card-name { margin: 0; color: #f6efe2; font: 500 20px/1.2 "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif; }
+.info-main .ph-card-tag { margin: 2px 0 0; color: var(--muted); font-size: 14px; line-height: 1.4; }
+.info-main a.ph-card-go { display: inline-block; margin-top: 14px; padding: 9px 16px; border-radius: 999px; font-weight: 700;
+  font-size: 15px; text-decoration: none; color: #fff; background: #ff6154; box-shadow: 0 4px 16px rgba(255, 97, 84, .25); }
+.info-main a.ph-card-go:active { transform: translateY(1px); }
