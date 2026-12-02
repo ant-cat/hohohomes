@@ -626,7 +626,7 @@ button { cursor: pointer; }
 .ph-pill b { color: var(--gold); font-weight: 700; }
 .ph-mark { width: 22px; height: 22px; flex: none; border-radius: 50%; display: grid; place-items: center;
   background: #ff6154; color: #fff; font: 800 12px/1 system-ui, sans-serif; animation: phglow 2.8s ease-in-out 1s infinite; }
-.ph-spark { font-size: 12px; display: inline-block; animation: glint 3.2s ease-in-out infinite; }
+.ph-spark { font-size: 12px; display: inline-block; animation: twinkle-soft 2.4s ease-in-out infinite; }
 .ph-pill::after { content: ""; position: absolute; inset: 0; pointer-events: none;
   background: linear-gradient(105deg, transparent 35%, rgba(255, 236, 200, .22) 50%, transparent 65%);
   transform: translateX(-120%); animation: phshine 5s ease-in-out 1.2s infinite; }
