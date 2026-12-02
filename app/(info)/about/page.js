@@ -1,5 +1,6 @@
 import JsonLd from "../../JsonLd";
 import { SITE_URL, SHORT_DESCRIPTION, webAppJsonLd, breadcrumbs } from "../../../lib/seo";
+import { PH_LOGO, phLink } from "../../../lib/productHunt";
 
 const title = "How HoHoHomes works · A free map of Christmas lights near you";
 const description =
@@ -95,6 +96,20 @@ export default function About() {
         <li>Tag the vibe: 🎶 Music Sync, 🎈 Inflatable Jungle, ✨ Clark Griswold, 🕯️ Classic &amp; Cozy.</li>
         <li>Passing a house that's already on the map? Tap &quot;Lit Tonight&quot; or &quot;Worth the Drive&quot;.</li>
       </ul>
+
+      <aside className="ph-card" aria-label="HoHoHomes on Product Hunt">
+        <div className="ph-card-top">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={PH_LOGO} alt="HoHoHomes" width="56" height="56" />
+          <div>
+            <p className="ph-card-name">HoHoHomes</p>
+            <p className="ph-card-tag">A crowd-sourced map of Christmas lights near you</p>
+          </div>
+        </div>
+        <a className="ph-card-go" href={phLink("about_card")} target="_blank" rel="noopener">
+          Check it out on Product Hunt →
+        </a>
+      </aside>
 
       <h2>Questions</h2>
       <dl className="info-faq">
