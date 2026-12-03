@@ -6,9 +6,9 @@ import { Caveat } from "next/font/google";
 // A handwriting font just for this note. Loaded only when the note shows.
 const hand = Caveat({ subsets: ["latin"], weight: "700", display: "swap", preload: false });
 
-// A little hand-drawn note that floats above the dock when the map is looking at a dark patch:
-// "Pin lights that you see!" with a loopy arrow down to the add button. It writes itself in,
-// bobs gently, and fades away the moment the visitor touches anything (LightsMap decides when).
+// A little hand-drawn note that floats above the dock once per visit: "Pin lights that you see!"
+// with a loopy arrow down to the add button. It writes itself in, bobs gently, and fades a few
+// seconds after the visitor first taps or moves the map (LightsMap decides when).
 export default function EmptyNudge({ show }) {
   const [state, setState] = useState(show ? "in" : "gone");
 
