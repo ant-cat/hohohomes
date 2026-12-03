@@ -12,6 +12,7 @@ import { popupNode, isFresh, rememberConfirmed, rememberVoted, rememberMyDisplay
 import Welcome, { shouldWelcome, rememberWelcomed } from "./Welcome";
 import SantaHat, { markGiveReady } from "./GiveCard";
 import LaunchPill from "./LaunchPill";
+import EmptyNudge from "./EmptyNudge";
 import { track } from "../lib/analytics";
 import { rememberMine, dropMine, myCells, reconcileMine, withMine } from "./mine";
 import { locate, locateTrouble } from "./locate";
@@ -46,6 +47,11 @@ const FILTERS = {
   disp: { keepHouse: () => false, keepStar: () => true },
 };
 const MAX_ZONE_LABELS = 24;
+// A dark patch of map gets a hand-drawn "Pin lights that you see!" pointing at the dock: from town
+// level in, once the map has sat still this long with no lights in view, once per visit.
+const NUDGE_ZOOM = 10;
+const NUDGE_WAIT_MS = 1200;
+const NUDGE_KEY = "hohohomes-nudged";
 const HUES = ["warm", "warm", "warm", "red", "gold", "green", "blue", "warm", "pink", "gold"];
 const SPARK_COLORS = ["#fff1c9", "#ff5a5f", "#ffc94d", "#5fe39a", "#7cc4ff", "#ff8fc7"];
 // Lit blocks (a stretch of street lit from a car, see lib/blocks.js) glow from this zoom in, as a
@@ -391,6 +397,10 @@ export default function LightsMap() {
   const [welcome, setWelcome] = useState(false); // first visit on this device
   const [hint, setHint] = useState(false); // "near me or pinch to explore", until they move the map
   const [touch, setTouch] = useState(true);
+  const [nudge, setNudge] = useState(false); // the "Pin lights that you see!" arrow
+  const nudgeRef = useRef({ done: false, seen: false, added: false, timer: 0, tries: 0 });
+  const nudgeBlockedRef = useRef(true); // something else is up (welcome, a card, a toast…): set each render
+  const scheduleNudgeRef = useRef(() => {});
 
   useEffect(() => {
     modeRef.current = mode;
@@ -401,6 +411,9 @@ export default function LightsMap() {
     mutedRef.current = m;
     setMuted(m);
     setWelcome(shouldWelcome());
+    try {
+      if (sessionStorage.getItem(NUDGE_KEY)) nudgeRef.current.done = true;
+    } catch {}
     try {
       setTouch(window.matchMedia("(pointer: coarse)").matches);
     } catch {}
@@ -607,6 +620,57 @@ export default function LightsMap() {
   const flatBlocks = () => [...[...blocksRef.current.values()].flat(), ...pendingBlocksRef.current.values()];
   const flatHoods = () => [...hoodsRef.current.values()].flat();
 
+  // Is the map looking at a patch with no lights at all? null while that can't be told yet (the
+  // houses of a cell in view are still downloading).
+  const emptyInView = () => {
+    const map = mapRef.current;
+    const summary = summaryRef.current;
+    if (!map || !summary || loadingRef.current) return null;
+    if (map.getZoom() < NUDGE_ZOOM) return false;
+    const b = map.getBounds();
+    const [s, w, n, e] = [b.getSouth(), b.getWest(), b.getNorth(), b.getEast()];
+    for (const cell of cellsInBounds(s, w, n, e)) if (summary[cell] && !cellsRef.current.has(cell)) return null;
+    const inside = (lng, lat, pad = 0) => lng > w - pad && lng < e + pad && lat > s - pad && lat < n + pad;
+    if (flatPins().some((p) => inside(p.lng, p.lat))) return false;
+    if (flatBlocks().some((bl) => bl.g.some(([lng, lat]) => inside(lng, lat)))) return false;
+    if (flatHoods().some((h) => inside(h.lng, h.lat, 0.004))) return false; // its glow reaches ~250 m out
+    // Anything glowing on screen (a Hot Zone whose middle is in view, say) means it isn't dark.
+    const glows = ["region-halo", "zone-halo", "spark-glow", "block-halo", "hood-glow"].filter((l) => map.getLayer(l));
+    if (glows.length && map.queryRenderedFeatures({ layers: glows }).length) return false;
+    return true;
+  };
+
+  // Once the map has stopped on a dark patch, show the arrow (and count it).
+  scheduleNudgeRef.current = () => {
+    const nr = nudgeRef.current;
+    clearTimeout(nr.timer);
+    if (nr.done) return;
+    nr.timer = setTimeout(() => {
+      const map = mapRef.current;
+      if (nr.done || !map || map.isMoving() || nudgeBlockedRef.current) return;
+      if (popupRef.current && popupRef.current.isOpen()) return; // a card is open
+      const empty = emptyInView();
+      if (empty === null && nr.tries++ < 8) return scheduleNudgeRef.current();
+      nr.tries = 0;
+      if (!empty) return;
+      nr.done = true;
+      nr.seen = true;
+      try {
+        sessionStorage.setItem(NUDGE_KEY, "1");
+      } catch {}
+      setNudge(true);
+      track("empty_nudge");
+    }, NUDGE_WAIT_MS);
+  };
+
+  // An add after the arrow showed (once per visit), to see whether the arrow leads to more adds.
+  const nudgeAdd = (kind) => {
+    const nr = nudgeRef.current;
+    if (!nr.seen || nr.added) return;
+    nr.added = true;
+    track("empty_nudge_add", { kind });
+  };
+
   // Takes cells from the server and redraws. A save's reply (saved) is the truth for its cells.
   // A download may come from a short-lived cache, so your own recent houses are laid over it.
   // blocks: the lit blocks of the same cells, when the server sent them.
@@ -744,6 +808,7 @@ export default function LightsMap() {
     } finally {
       loadingRef.current = false;
     }
+    scheduleNudgeRef.current();
   }, [applyCells]);
 
   const loadSummary = useCallback(async () => {
@@ -1483,6 +1548,12 @@ export default function LightsMap() {
       map.on("moveend", () => {
         syncOrbs();
         loadCells();
+        scheduleNudgeRef.current();
+      });
+      // Any move, or a tap anywhere, sends the arrow away.
+      map.on("movestart", () => {
+        clearTimeout(nudgeRef.current.timer);
+        setNudge(false);
       });
       map.on("idle", syncZones);
 
@@ -1669,6 +1740,7 @@ export default function LightsMap() {
           rememberMine(data.pin);
           scoutAdded(s.pinId);
           track("add_house", { merged: data.merged ? "yes" : "no", from: fromBlock ? "block" : "map" });
+          nudgeAdd("house");
           markGiveReady();
           if (sessionRef.current === s) setDrop((d) => d && { ...d, status: "saved", merged: data.merged });
           pushVibes(s);
@@ -1875,6 +1947,7 @@ export default function LightsMap() {
     hoodSessionRef.current = { token: data.token, id: hood.id };
     setHoodDrop({ status: data.status, name: hood.n || checked.name, token: data.token });
     track("tag_hood", { status: data.status });
+    nudgeAdd("hood");
     markGiveReady();
     const map = mapRef.current;
     if (data.status === "confirmed" || data.status === "pending" || data.status === "added") {
@@ -2152,6 +2225,7 @@ export default function LightsMap() {
         applyCells(data.cells, { blocks: data.blocks });
         if (s.cell) rememberMyBlock(s.cell, data.block);
         track("light_block", { merged: data.merged ? "yes" : "no", hundred: data.block.r !== undefined ? "yes" : "no" });
+        nudgeAdd("block");
         markGiveReady();
         if (blockSessionRef.current === s) {
           setBlockDrop({ status: "saved", title: blockTitle(data.block), merged: data.merged, counted: data.counted });
@@ -2422,6 +2496,32 @@ export default function LightsMap() {
   const typed = query.trim() !== "";
   // Once the button has turned into "Add lights at this address", turning back gets the same pop.
   const wasTyped = typedOnce || typed;
+  // The arrow waits while anything else is on screen, so it never competes with the welcome or a card.
+  const nudgeBlocked =
+    welcome ||
+    hint ||
+    !showDock ||
+    typed ||
+    mode !== "idle" ||
+    Boolean(drop || blockDrop || hoodDrop || toast || locHelp || finding || looking);
+  nudgeBlockedRef.current = nudgeBlocked;
+  // Up: the first tap or key anywhere, or anything else coming on screen, sends it away.
+  useEffect(() => {
+    if (!nudge) return;
+    if (nudgeBlocked) {
+      setNudge(false);
+      return;
+    }
+    const away = () => setNudge(false);
+    window.addEventListener("pointerdown", away, true);
+    window.addEventListener("keydown", away, true);
+    window.addEventListener("wheel", away, { capture: true, passive: true });
+    return () => {
+      window.removeEventListener("pointerdown", away, true);
+      window.removeEventListener("keydown", away, true);
+      window.removeEventListener("wheel", away, { capture: true });
+    };
+  }, [nudge, nudgeBlocked]);
 
   return (
     <main className={`app mode-${mode}`}>
@@ -2829,6 +2929,7 @@ export default function LightsMap() {
 
         {showDock && (
           <div className="dock glass">
+            <EmptyNudge show={nudge} />
             <div className="dock-lights" aria-hidden="true">
               {DOCK_LIGHTS.map((d, i) => (
                 <i key={i} style={{ "--d": d }} />
