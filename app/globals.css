@@ -639,3 +639,33 @@ button { cursor: pointer; }
   .ph-pill, .ph-mark, .ph-spark, .ph-pill::after { animation: none; }
   .ph-pill::after { display: none; }
 }
+
+/* A dark patch of map: a hand-drawn "Pin lights that you see!" with a loopy arrow down to the dock.
+   It floats above the dock without moving anything, writes itself in, bobs, and never takes a tap. */
+.nudge { position: absolute; bottom: calc(100% - 6px); left: max(0px, calc(50% - 174px)); width: 240px; height: 100px;
+  pointer-events: none; z-index: 1; animation: fade .3s ease-out; transition: opacity .4s ease-in; }
+.nudge.out { opacity: 0; }
+.nudge-bob { position: relative; width: 100%; height: 100%; animation: nudge-bob 2.6s ease-in-out 1.5s infinite; }
+.nudge-text { position: absolute; left: 4px; top: 0; margin: 0; display: flex; flex-direction: column;
+  font-size: 28px; line-height: .95; color: #fff3d6; transform: rotate(-5deg); transform-origin: 0 100%;
+  text-shadow: 0 0 12px rgba(255, 201, 77, .5), 0 2px 6px rgba(0, 0, 0, .7);
+  animation: nudge-write .75s ease-out .1s both; }
+.nudge-text span:last-child { padding-left: 16px; color: var(--gold); }
+.nudge-arrow { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible;
+  filter: drop-shadow(0 0 4px rgba(255, 201, 77, .55)) drop-shadow(0 2px 3px rgba(0, 0, 0, .6)); }
+.nudge-line, .nudge-head { fill: none; stroke: var(--gold); stroke-width: 3.2; stroke-linecap: round; stroke-linejoin: round;
+  stroke-dasharray: 1; stroke-dashoffset: 1; animation: nudge-draw .8s ease-in-out .5s forwards; }
+.nudge-head { animation-duration: .22s; animation-delay: 1.28s; }
+.nudge-spark { position: absolute; width: 5px; height: 5px; border-radius: 50%; --c: #ffd977; background: var(--c);
+  box-shadow: 0 0 7px 2px var(--c); opacity: 0; animation: twinkle 2.2s ease-in-out infinite; }
+.nudge-spark.s1 { left: 104px; top: 2px; animation-delay: .9s; }
+.nudge-spark.s2 { left: 0; top: 56px; --c: #ff8a8f; animation-delay: 1.3s; }
+.nudge-spark.s3 { left: 170px; top: 60px; --c: #7ee8ad; animation-delay: 1.7s; }
+@keyframes nudge-write { from { clip-path: inset(-12px 100% -12px -12px); } to { clip-path: inset(-12px -12px -12px -12px); } }
+@keyframes nudge-draw { to { stroke-dashoffset: 0; } }
+@keyframes nudge-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(4px); } }
+@media (prefers-reduced-motion: reduce) {
+  .nudge-bob, .nudge-text { animation: none; }
+  .nudge-line, .nudge-head { animation: none; stroke-dashoffset: 0; }
+  .nudge-spark { animation-name: twinkle-soft; }
+}
