@@ -2505,6 +2505,20 @@ export default function LightsMap() {
     mode !== "idle" ||
     Boolean(drop || blockDrop || hoodDrop || toast || locHelp || finding || looking);
   nudgeBlockedRef.current = nudgeBlocked;
+  // ?nudge=1 shows the arrow wherever the map is, to try it out (not counted, never remembered).
+  useEffect(() => {
+    if (nudgeBlocked) return;
+    let force = false;
+    try {
+      force = new URLSearchParams(window.location.search).get("nudge") === "1";
+    } catch {}
+    if (!force || nudgeRef.current.forced) return;
+    const t = setTimeout(() => {
+      nudgeRef.current.forced = true;
+      setNudge(true);
+    }, NUDGE_WAIT_MS);
+    return () => clearTimeout(t);
+  }, [nudgeBlocked]);
   // Up: the first tap or key anywhere, or anything else coming on screen, sends it away.
   useEffect(() => {
     if (!nudge) return;
