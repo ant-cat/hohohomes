@@ -400,12 +400,25 @@ export default function LightsMap() {
   const [hint, setHint] = useState(false); // "near me or pinch to explore", until they move the map
   const [touch, setTouch] = useState(true);
   const [nudge, setNudge] = useState(false); // the "Pin lights that you see!" arrow
-  const nudgeRef = useRef({ done: false, seen: false, added: false, timer: 0, leaving: 0 });
+  const nudgeRef = useRef({ done: false, seen: false, added: false, timer: 0, leaving: 0, up: false });
   // A tap or move starts the arrow's goodbye: it stays a few seconds more, then fades.
+  // Only once it's actually up: the map moving on its way in (zooming to a city, say) must not use up
+  // its goodbye before it has even appeared, or it would never leave.
   const nudgeLeave = useCallback(() => {
     const nr = nudgeRef.current;
-    if (nr.leaving) return;
-    nr.leaving = setTimeout(() => setNudge(false), NUDGE_LINGER_MS);
+    if (!nr.up || nr.leaving) return;
+    nr.leaving = setTimeout(() => {
+      nr.up = false;
+      nr.leaving = 0;
+      setNudge(false);
+    }, NUDGE_LINGER_MS);
+  }, []);
+  const nudgeShow = useCallback(() => {
+    const nr = nudgeRef.current;
+    clearTimeout(nr.leaving);
+    nr.leaving = 0;
+    nr.up = true;
+    setNudge(true);
   }, []);
   const nudgeBlockedRef = useRef(true); // something else is up (welcome, a card, a toast…): set each render
   const scheduleNudgeRef = useRef(() => {});
@@ -643,7 +656,7 @@ export default function LightsMap() {
       try {
         sessionStorage.setItem(NUDGE_KEY, "1");
       } catch {}
-      setNudge(true);
+      nudgeShow();
       track("pin_nudge");
     }, NUDGE_WAIT_MS);
   };
@@ -2500,10 +2513,10 @@ export default function LightsMap() {
     if (!force || nudgeRef.current.forced) return;
     const t = setTimeout(() => {
       nudgeRef.current.forced = true;
-      setNudge(true);
+      nudgeShow();
     }, NUDGE_WAIT_MS);
     return () => clearTimeout(t);
-  }, [nudgeBlocked]);
+  }, [nudgeBlocked, nudgeShow]);
   // Up: the first tap, key or move anywhere, or anything else coming on screen, starts its goodbye.
   useEffect(() => {
     if (!nudge) return;
