@@ -18,6 +18,10 @@ const errorOf = (data, fallback) => (data && typeof data.error === "string" ? da
 
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
+// A set is display stars, or lit neighborhoods (named glows).
+const things = (set, n) => (set.kind === "hood" ? plural(n, "neighborhood", "neighborhoods") : plural(n, "display", "displays"));
+const fresh = (set, n) => (set.kind === "hood" ? plural(n, "new neighborhood", "new neighborhoods") : plural(n, "new star", "new stars"));
+
 export default function AdminLoad({ sets }) {
   const [key, setKey] = useState("");
   const [typed, setTyped] = useState("");
@@ -65,7 +69,7 @@ export default function AdminLoad({ sets }) {
 
   async function load(set) {
     if (busy) return;
-    if (!window.confirm(`Load ${set.label} (${plural(set.count, "display", "displays")}) onto the live map?`)) return;
+    if (!window.confirm(`Load ${set.label} (${things(set, set.count)}) onto the live map?`)) return;
     setBusy(set.name);
     setResults((r) => ({ ...r, [set.name]: null }));
     try {
@@ -83,9 +87,9 @@ export default function AdminLoad({ sets }) {
       const already = data.results.length - added;
       const text =
         added && already
-          ? `${plural(added, "new star", "new stars")} added. ${already} were already on the map and got refreshed.`
+          ? `${fresh(set, added)} added. ${already} were already on the map and got refreshed.`
           : added
-            ? `${plural(added, "new star", "new stars")} added.`
+            ? `${fresh(set, added)} added.`
             : `All ${already} were already on the map and got refreshed. Nothing new added.`;
       setResults((r) => ({ ...r, [set.name]: { ok: true, text } }));
     } catch (err) {
@@ -136,7 +140,7 @@ export default function AdminLoad({ sets }) {
                 <div>
                   <b>{set.label}</b>
                   <small>
-                    {plural(set.count, "display", "displays")} · {set.name}
+                    {things(set, set.count)} · {set.name}
                   </small>
                 </div>
                 <button className="info-button" type="button" disabled={!!busy} onClick={() => load(set)}>

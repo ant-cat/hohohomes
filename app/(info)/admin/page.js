@@ -14,6 +14,7 @@ export default function Admin() {
     name,
     label: SEED_LABELS[name] || name,
     count: list.length,
+    kind: list.every((item) => item.hood) ? "hood" : "display",
   }));
   return (
     <>
