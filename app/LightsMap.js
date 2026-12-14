@@ -35,6 +35,14 @@ const CELL_STALE_MS = 2 * 60 * 1000;
 const CLUSTER_MAX_ZOOM = 13;
 const ORB_ZOOM = 14;
 const GIVE_ZOOM = 12; // zoomed in on a town or neighborhood
+// The location button lands here: close enough to see the houses on your street, a step back from
+// where a dropped house lands (17.5). From TAP_ADD_ZOOM in, a tap on the map adds a house right
+// there; from TAP_NEAR_ZOOM it flies in first so the next tap can pick the house.
+const LOCATE_ZOOM = 16.5;
+const TAP_ADD_ZOOM = 15.5;
+const TAP_NEAR_ZOOM = 12;
+// Two taps this close together are a double-tap zoom, not two houses.
+const TAP_WAIT_MS = 300;
 const MAX_ORBS = 300;
 // Confirmed public displays are gold stars, shown from the moment their area loads.
 const MAX_STARS = 150;
@@ -347,6 +355,7 @@ export default function LightsMap() {
   const pendingRef = useRef(new Map()); // id -> pin: houses you just tapped, still saving
   const summaryRef = useRef(null); // cell -> { n, s, lat, lng }: houses per cell, nationwide
   const dropAtRef = useRef(() => {});
+  const tapMapRef = useRef(() => null);
   const blockChaseRef = useRef(null);
   const blocksRef = useRef(new Map()); // cell -> lit blocks downloaded so far
   const pendingBlocksRef = useRef(new Map()); // id -> a block you just tapped, still saving
@@ -1555,11 +1564,35 @@ export default function LightsMap() {
       });
       map.on("idle", syncZones);
 
+      let tapTimer = null;
+      let lastTap = 0;
+      const cancelTap = () => {
+        clearTimeout(tapTimer);
+        tapTimer = null;
+      };
+      map.on("zoomstart", cancelTap);
+      map.on("dblclick", cancelTap);
       map.on("click", (e) => {
         const target = e.originalEvent && e.originalEvent.target;
         if (target && target.closest && target.closest(".orb, .zone-label, .hood-label")) return;
         if (modeRef.current === "picking") dropAtRef.current(e.lngLat);
         else if (modeRef.current === "adjusting" && adjustRef.current) adjustRef.current.setLngLat(e.lngLat);
+        else if (modeRef.current === "idle") {
+          // Wait a beat, so the first tap of a double-tap zoom doesn't add a house.
+          const now = Date.now();
+          const double = now - lastTap < TAP_WAIT_MS;
+          lastTap = now;
+          cancelTap();
+          if (double) return;
+          // What's open right now decides; by the time the timer fires the card has closed.
+          const act = tapMapRef.current(e);
+          if (act) {
+            tapTimer = setTimeout(() => {
+              tapTimer = null;
+              if (!map.isMoving() && modeRef.current === "idle") act();
+            }, TAP_WAIT_MS);
+          }
+        }
       });
     })();
     return () => {
@@ -1661,7 +1694,7 @@ export default function LightsMap() {
   );
 
   const dropAt = useCallback(
-    (lngLat, { snap = false, rough = false } = {}) => {
+    (lngLat, { snap = false, rough = false, via = "map" } = {}) => {
       const map = mapRef.current;
       if (sessionRef.current) endSession();
       if (popupRef.current) popupRef.current.remove();
@@ -1737,7 +1770,7 @@ export default function LightsMap() {
           // Keep it on this device for a few minutes, in case a refresh brings back an older list.
           rememberMine(data.pin);
           scoutAdded(s.pinId);
-          track("add_house", { merged: data.merged ? "yes" : "no", from: fromBlock ? "block" : "map" });
+          track("add_house", { merged: data.merged ? "yes" : "no", from: fromBlock ? "block" : via });
           nudgeAdd("house");
           markGiveReady();
           if (sessionRef.current === s) setDrop((d) => d && { ...d, status: "saved", merged: data.merged });
@@ -2358,19 +2391,69 @@ export default function LightsMap() {
   );
   openBlockRef.current = openBlock;
 
-  const nearMe = useCallback(() => {
-    setHint(false);
-    setLocHelp(null);
-    locate(
-      { enableHighAccuracy: false, timeout: 10000, maximumAge: 60000 },
-      (pos) => {
-        const { latitude: lat, longitude: lng } = pos.coords;
-        if (youRef.current) youRef.current.show(pos);
-        mapRef.current && mapRef.current.flyTo({ center: [lng, lat], zoom: 14.5, speed: 1.6 });
-      },
-      (err) => explainLocate(err, "near")
-    );
-  }, [explainLocate]);
+  // close: the location button, which lands on your street. The first-visit "Lights near me"
+  // stays wider, to show the lights around you.
+  const nearMe = useCallback(
+    (close) => {
+      setHint(false);
+      setLocHelp(null);
+      locate(
+        { enableHighAccuracy: false, timeout: 10000, maximumAge: 60000 },
+        (pos) => {
+          const { latitude: lat, longitude: lng } = pos.coords;
+          if (youRef.current) youRef.current.show(pos);
+          const map = mapRef.current;
+          if (!map) return;
+          const zoom = close === true ? Math.max(map.getZoom(), LOCATE_ZOOM) : 14.5;
+          map.flyTo({ center: [lng, lat], zoom, speed: 1.6, essential: true });
+        },
+        (err) => explainLocate(err, "near")
+      );
+    },
+    [explainLocate]
+  );
+
+  // A tap on the map when nothing else is going on. Up close it adds a house right there, with no
+  // need to press the pin first; a bit farther out it flies in so the next tap can pick the house.
+  // Anything open (a card, the tray, a toast) takes the tap to close it instead, so a tap to
+  // dismiss never adds a house. Returns what to do once the tap turns out not to be a double-tap.
+  tapMapRef.current = (e) => {
+    const map = mapRef.current;
+    if (!map || finding) return null;
+    if (popupRef.current && popupRef.current.isOpen()) return null; // the card closes on its own
+    if (drop) {
+      // Naming a display or neighborhood: a stray tap mustn't lose what's typed.
+      if (trayOpen && (drop.kind === "display" || drop.kind === "hood")) return null;
+      endSession();
+      return null;
+    }
+    if (blockDrop) {
+      endBlockSession();
+      return null;
+    }
+    if (hoodDrop) {
+      endHoodSession();
+      return null;
+    }
+    // A lit block or a glowing zone takes the tap for itself.
+    const own = ["block-halo", "zone-halo", "spark-glow", "region-halo"].filter((l) => map.getLayer(l));
+    if (own.length && map.queryRenderedFeatures(e.point, { layers: own }).length) return null;
+    const zoom = map.getZoom();
+    const at = e.lngLat;
+    if (zoom >= TAP_ADD_ZOOM) {
+      return () => {
+        primeAudio();
+        dropAt(at, { via: "tap" });
+      };
+    }
+    if (zoom >= TAP_NEAR_ZOOM) {
+      return () => {
+        map.flyTo({ center: at, zoom: LOCATE_ZOOM, speed: 1.4, essential: true });
+        say("Tap the house with lights", 3000);
+      };
+    }
+    return null;
+  };
 
   const search = useCallback(
     async (e) => {
@@ -2957,7 +3040,7 @@ export default function LightsMap() {
                 inputMode="search"
                 enterKeyHint="search"
                 autoComplete="street-address"
-                placeholder="Add by address"
+                placeholder="Tap the map or Add by address"
                 value={query}
                 onChange={(e) => {
                   setQuery(e.target.value);
@@ -2979,7 +3062,7 @@ export default function LightsMap() {
               </button>
             </form>
             <div className="dock-row">
-              <button type="button" className="locate" onClick={nearMe} aria-label="Show lights near me" title="Near me">
+              <button type="button" className="locate" onClick={() => nearMe(true)} aria-label="Show lights near me" title="Near me">
                 <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
                   <circle cx="12" cy="12" r="6.5" />
                   <circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none" />

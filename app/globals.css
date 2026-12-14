@@ -123,7 +123,7 @@ button { cursor: pointer; }
   transition: border-color .15s, background .15s; -webkit-appearance: none; appearance: none; }
 .search input::-webkit-search-cancel-button { display: none; }
 .search input:focus { border-color: rgba(255, 201, 77, .55); background: rgba(255, 255, 255, .08); }
-.search input::placeholder { color: var(--muted); }
+.search input::placeholder { color: var(--muted); text-overflow: ellipsis; }
 .pin-btn { position: absolute; right: 4px; top: 4px; width: 40px; height: 40px; border-radius: 12px; padding: 0;
   border: 0; background: var(--gold-soft); font-size: 19px; display: grid; place-items: center; }
 .pin-btn:hover { background: rgba(255, 201, 77, .22); }
