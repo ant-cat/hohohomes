@@ -1563,6 +1563,11 @@ export default function LightsMap() {
         nudgeLeave();
       });
       map.on("idle", syncZones);
+      // "idle" waits for every map tile, which takes longest on a big screen. Label the area
+      // glows as soon as they're drawn, so the names don't wait on the roads underneath.
+      map.on("sourcedata", (e) => {
+        if (e.sourceId === "summary" && e.isSourceLoaded) map.once("render", syncZones);
+      });
 
       let tapTimer = null;
       let lastTap = 0;

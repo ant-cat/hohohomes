@@ -101,10 +101,14 @@ export function snapToBuilding(map, lngLat, maxMeters = 35) {
   return proj.from(pt);
 }
 
-// Neighborhood or street name for a spot, via Photon reverse geocoding.
-// Cached in memory and in localStorage, and queued so we never hammer the service.
+// Neighborhood or street name for a spot, via Photon reverse geocoding through our own
+// /api/place, which caches each answer on Vercel's edge for everyone. Also cached in memory
+// and in localStorage. A few lookups run at once, so a wide screen with 20 area labels names
+// them in a moment instead of one after another.
 const names = new Map();
-let queue = Promise.resolve();
+const MAX_AT_ONCE = 4;
+let running = 0;
+const waiting = [];
 
 function stored(key) {
   try {
@@ -120,9 +124,29 @@ function store(key, value) {
   } catch {}
 }
 
+function nextLookup() {
+  while (running < MAX_AT_ONCE && waiting.length) {
+    const job = waiting.shift();
+    running += 1;
+    job().finally(() => {
+      running -= 1;
+      nextLookup();
+    });
+  }
+}
+
+function lookup(job) {
+  return new Promise((resolve, reject) => {
+    waiting.push(() => job().then(resolve, reject));
+    nextLookup();
+  });
+}
+
 // scale "hood" names the neighborhood (for Hot Zones); "city" names the city (for the national view).
 export function placeName(lng, lat, precision = 3, scale = "hood") {
-  const key = `hh:place:${scale}:${lat.toFixed(precision)},${lng.toFixed(precision)}`;
+  const la = lat.toFixed(precision);
+  const ln = lng.toFixed(precision);
+  const key = `hh:place:${scale}:${la},${ln}`;
   if (names.has(key)) return names.get(key);
   const saved = stored(key);
   if (saved !== null) {
@@ -130,21 +154,14 @@ export function placeName(lng, lat, precision = 3, scale = "hood") {
     names.set(key, p);
     return p;
   }
-  const p = (queue = queue
-    .catch(() => {})
-    .then(async () => {
-      const res = await fetch(`https://photon.komoot.io/reverse?lon=${lng}&lat=${lat}&limit=1&lang=en`);
-      const data = await res.json();
-      const f = data.features && data.features[0];
-      const pr = (f && f.properties) || {};
-      const name =
-        scale === "city"
-          ? pr.city || pr.county || pr.state || ""
-          : pr.district || pr.locality || pr.street || pr.city || "";
-      store(key, name);
-      await new Promise((r) => setTimeout(r, 200));
-      return name;
-    }));
+  const p = lookup(async () => {
+    const res = await fetch(`/api/place?lat=${la}&lng=${ln}&scale=${scale}`, { signal: typeof AbortSignal.timeout === "function" ? AbortSignal.timeout(8000) : undefined });
+    if (!res.ok) throw new Error(`place ${res.status}`);
+    const { name } = await res.json();
+    const clean = typeof name === "string" ? name : "";
+    store(key, clean);
+    return clean;
+  });
   p.catch(() => names.delete(key));
   names.set(key, p);
   return p;

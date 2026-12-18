@@ -342,8 +342,8 @@ button { cursor: pointer; }
 
 /* Hot Zone labels */
 .zone-label { border-radius: 999px; padding: 5px 10px; font-size: 12px; white-space: nowrap; color: var(--text);
-  background: rgba(13, 18, 36, 0.62); border: 1px solid rgba(255, 201, 77, 0.35);
-  backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); box-shadow: 0 4px 14px rgba(0, 0, 0, .35);
+  background: rgba(13, 18, 36, 0.86); border: 1px solid rgba(255, 201, 77, 0.35);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, .35);
   animation: fade .3s ease-out; }
 .zone-label b { color: var(--gold); font-weight: 700; }
 .zone-label.named b::after { content: " • "; color: var(--muted); font-weight: 400; }
